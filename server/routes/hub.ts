@@ -671,6 +671,127 @@ router.post(
   }
 );
 
+// Direct signed upload URL for large files (> 4 MB, bypasses Vercel 4.5 MB body limit)
+router.post(
+  '/files/upload-url',
+  requireSupabase,
+  writeLimiter,
+  requireContributionAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const db = supabaseAdmin!;
+      const folderId = String(req.body?.folderId || '').trim();
+      const rawName = String(req.body?.fileName || '').trim();
+      const mimeType = String(req.body?.mimeType || 'application/octet-stream').trim();
+      const fileSize = Number(req.body?.fileSize || 0);
+
+      if (!folderId || !rawName) {
+        res.status(400).json({ error: 'folderId and fileName are required.' });
+        return;
+      }
+
+      const cleanName = sanitizeFileName(rawName);
+      if (!isAllowedFile(cleanName, mimeType)) {
+        res.status(400).json({ error: 'Unsupported file format.' });
+        return;
+      }
+      if (!Number.isFinite(fileSize) || fileSize <= 0 || fileSize > MAX_FILE_SIZE_BYTES) {
+        res.status(400).json({ error: 'File size must be between 1 byte and 50 MB.' });
+        return;
+      }
+
+      const { data: folder, error: fErr } = await db
+        .from('folders')
+        .select('id, department_id, is_trashed')
+        .eq('id', folderId)
+        .maybeSingle();
+
+      if (fErr) throw fErr;
+      if (!folder || folder.is_trashed) {
+        res.status(404).json({ error: 'Target folder not found.' });
+        return;
+      }
+
+      const storagePath = `${folder.department_id}/${folder.id}/${randomUUID()}-${sanitizeStorageSegment(cleanName)}`;
+      const { data: signed, error: signErr } = await db.storage
+        .from(STORAGE_BUCKET)
+        .createSignedUploadUrl(storagePath);
+
+      if (signErr || !signed) {
+        res.status(500).json({ error: signErr?.message || 'Failed to create upload URL.' });
+        return;
+      }
+
+      res.json({
+        signedUrl: signed.signedUrl,
+        token: signed.token,
+        storagePath,
+        cleanName,
+        departmentId: folder.department_id,
+      });
+    } catch (err) {
+      console.error('Upload URL error:', err);
+      res.status(500).json({ error: 'Failed to prepare upload.' });
+    }
+  }
+);
+
+// Finalize metadata after direct signed upload
+router.post(
+  '/files/upload-complete',
+  requireSupabase,
+  writeLimiter,
+  requireContributionAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const db = supabaseAdmin!;
+      const folderId = String(req.body?.folderId || '').trim();
+      const storagePath = String(req.body?.storagePath || '').trim();
+      const cleanName = sanitizeFileName(String(req.body?.fileName || ''));
+      const mimeType = String(req.body?.mimeType || 'application/octet-stream').trim();
+      const fileSize = Number(req.body?.fileSize || 0);
+
+      if (!folderId || !storagePath || !cleanName || !isAllowedFile(cleanName, mimeType)) {
+        res.status(400).json({ error: 'Invalid upload completion payload.' });
+        return;
+      }
+
+      const { data: folder } = await db
+        .from('folders')
+        .select('id, department_id, is_trashed')
+        .eq('id', folderId)
+        .maybeSingle();
+
+      if (!folder || folder.is_trashed) {
+        res.status(404).json({ error: 'Target folder not found.' });
+        return;
+      }
+
+      const ext = getFileExtension(cleanName);
+      const { data: inserted, error: dbErr } = await db
+        .from('files')
+        .insert({
+          name: cleanName,
+          file_type: ext,
+          mime_type: mimeType,
+          file_size: fileSize,
+          storage_path: storagePath,
+          department_id: folder.department_id,
+          folder_id: folder.id,
+          is_approved: true,
+        })
+        .select()
+        .single();
+
+      if (dbErr) throw dbErr;
+      res.status(201).json({ file: inserted });
+    } catch (err) {
+      console.error('Upload complete error:', err);
+      res.status(500).json({ error: 'Failed to save uploaded file metadata.' });
+    }
+  }
+);
+
 // Preview URL & track recent access
 router.get('/files/:id/preview', requireSupabase, async (req: Request, res: Response) => {
   try {
@@ -732,6 +853,18 @@ router.get('/files/:id/download', requireSupabase, async (req: Request, res: Res
     }
 
     await db.from('files').update({ last_accessed_at: new Date().toISOString() }).eq('id', fileId);
+
+    // On Vercel Serverless, responses are capped at 4.5 MB; redirect larger files to a signed download URL
+    if (file.file_size > 4 * 1024 * 1024) {
+      const { data: signed, error: signErr } = await db.storage
+        .from(STORAGE_BUCKET)
+        .createSignedUrl(file.storage_path, 300, { download: file.name });
+
+      if (!signErr && signed?.signedUrl) {
+        res.redirect(302, signed.signedUrl);
+        return;
+      }
+    }
 
     const { data: blob, error: dlErr } = await db.storage
       .from(STORAGE_BUCKET)

@@ -109,46 +109,121 @@ export const hubApi = {
       }
     ),
 
-  uploadFilesWithProgress: (
+  uploadFilesWithProgress: async (
     folderId: string,
     files: File[],
     onProgress: (percent: number) => void
   ): Promise<{ uploaded: AcademicFile[]; errors: { fileName: string; reason: string }[] }> => {
-    return new Promise((resolve, reject) => {
-      const formData = new FormData();
-      formData.append('folderId', folderId);
-      for (const file of files) {
-        formData.append('files', file);
-      }
+    const SERVERLESS_LIMIT = 4 * 1024 * 1024; // 4 MB safe threshold for Vercel Serverless
+    const smallFiles = files.filter((f) => f.size <= SERVERLESS_LIMIT);
+    const largeFiles = files.filter((f) => f.size > SERVERLESS_LIMIT);
 
-      const xhr = new XMLHttpRequest();
-      xhr.open('POST', `${API_BASE}/files/upload`);
+    const uploaded: AcademicFile[] = [];
+    const errors: { fileName: string; reason: string }[] = [];
 
-      const headers = getWriteHeaders();
-      Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-
-      xhr.upload.onprogress = (event) => {
-        if (event.lengthComputable) {
-          onProgress(Math.round((event.loaded / event.total) * 100));
+    if (smallFiles.length > 0) {
+      const smallResult = await new Promise<{
+        uploaded: AcademicFile[];
+        errors: { fileName: string; reason: string }[];
+      }>((resolve, reject) => {
+        const formData = new FormData();
+        formData.append('folderId', folderId);
+        for (const file of smallFiles) {
+          formData.append('files', file);
         }
-      };
 
-      xhr.onload = () => {
-        try {
-          const parsed = JSON.parse(xhr.responseText || '{}');
-          if (xhr.status >= 200 && xhr.status < 300) {
-            resolve(parsed);
-          } else {
-            reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${API_BASE}/files/upload`);
+
+        const headers = getWriteHeaders();
+        Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable && largeFiles.length === 0) {
+            onProgress(Math.round((event.loaded / event.total) * 100));
           }
-        } catch {
-          reject(new Error('Invalid server response during upload.'));
-        }
-      };
+        };
 
-      xhr.onerror = () => reject(new Error('Network error while uploading files.'));
-      xhr.send(formData);
-    });
+        xhr.onload = () => {
+          try {
+            const parsed = JSON.parse(xhr.responseText || '{}');
+            if (xhr.status >= 200 && xhr.status < 300) {
+              resolve(parsed);
+            } else {
+              reject(new Error(parsed.error || `Upload failed (${xhr.status})`));
+            }
+          } catch {
+            reject(new Error('Invalid server response during upload.'));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error('Network error while uploading files.'));
+        xhr.send(formData);
+      });
+
+      uploaded.push(...(smallResult.uploaded || []));
+      errors.push(...(smallResult.errors || []));
+    }
+
+    for (let i = 0; i < largeFiles.length; i++) {
+      const file = largeFiles[i];
+      try {
+        const prep = await request<{
+          signedUrl: string;
+          storagePath: string;
+          cleanName: string;
+        }>('/files/upload-url', {
+          method: 'POST',
+          headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            folderId,
+            fileName: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            fileSize: file.size,
+          }),
+        });
+
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('PUT', prep.signedUrl);
+          xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+          xhr.upload.onprogress = (event) => {
+            if (event.lengthComputable) {
+              const filePct = event.loaded / event.total;
+              const overall = Math.round(((i + filePct) / largeFiles.length) * 100);
+              onProgress(overall);
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) resolve();
+            else reject(new Error(`Storage upload failed (${xhr.status})`));
+          };
+          xhr.onerror = () => reject(new Error('Network error uploading large file.'));
+          xhr.send(file);
+        });
+
+        const done = await request<{ file: AcademicFile }>('/files/upload-complete', {
+          method: 'POST',
+          headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({
+            folderId,
+            storagePath: prep.storagePath,
+            fileName: prep.cleanName,
+            mimeType: file.type || 'application/octet-stream',
+            fileSize: file.size,
+          }),
+        });
+        uploaded.push(done.file);
+      } catch (err) {
+        errors.push({
+          fileName: file.name,
+          reason: err instanceof Error ? err.message : 'Large file upload failed.',
+        });
+      }
+    }
+
+    onProgress(100);
+    return { uploaded, errors };
   },
 
   getFilePreview: (fileId: string) =>
