@@ -233,10 +233,13 @@ router.get('/departments/:departmentId/contents', requireSupabase, async (req: R
     const limit = Math.min(100, Math.max(1, parseInt(String(req.query.limit || '50'), 10) || 50));
     const offset = (page - 1) * limit;
 
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(departmentId);
+
     const { data: department, error: deptErr } = await db
       .from('departments')
       .select('*')
-      .eq('id', departmentId)
+      .eq(isUuid ? 'id' : 'slug', departmentId)
       .eq('is_trashed', false)
       .maybeSingle();
 
@@ -245,6 +248,7 @@ router.get('/departments/:departmentId/contents', requireSupabase, async (req: R
       res.status(404).json({ error: 'Department not found.' });
       return;
     }
+    const resolvedDeptId = department.id;
 
     let currentFolder: FolderRow | null = null;
     let breadcrumbs: FolderRow[] = [];
@@ -254,7 +258,7 @@ router.get('/departments/:departmentId/contents', requireSupabase, async (req: R
         .from('folders')
         .select('*')
         .eq('id', folderId)
-        .eq('department_id', departmentId)
+        .eq('department_id', resolvedDeptId)
         .eq('is_trashed', false)
         .maybeSingle();
 
@@ -270,7 +274,7 @@ router.get('/departments/:departmentId/contents', requireSupabase, async (req: R
     let foldersQuery = db
       .from('folders')
       .select('*')
-      .eq('department_id', departmentId)
+      .eq('department_id', resolvedDeptId)
       .eq('is_trashed', false)
       .order('name', { ascending: true });
 
