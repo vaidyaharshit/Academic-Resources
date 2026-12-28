@@ -52,6 +52,8 @@ export const hubApi = {
     request<{
       ok: boolean;
       supabaseConfigured: boolean;
+      dbConnected?: boolean;
+      dbError?: string | null;
       bucket: string;
       requiresContributionKey: boolean;
     }>('/health'),

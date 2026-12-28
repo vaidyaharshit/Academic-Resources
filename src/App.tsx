@@ -45,6 +45,7 @@ function HubAppContent() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [supabaseReady, setSupabaseReady] = useState<boolean | null>(null);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [requiresKey, setRequiresKey] = useState(false);
   const [hasStoredKey, setHasStoredKey] = useState(() =>
     Boolean(localStorage.getItem('arh_contribution_key'))
@@ -185,6 +186,7 @@ function HubAppContent() {
     hubApi
       .getHealth()
       .then((h) => {
+        setApiError(h.dbError ? `Database error: ${h.dbError}` : null);
         setSupabaseReady(h.supabaseConfigured);
         setRequiresKey(h.requiresContributionKey);
         if (h.supabaseConfigured) {
@@ -195,8 +197,12 @@ function HubAppContent() {
           setDashboardLoading(false);
         }
       })
-      .catch(() => {
-        setSupabaseReady(false);
+      .catch((err) => {
+        setApiError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to reach backend API (/api/health).'
+        );
         setDashboardLoading(false);
       });
   }, [loadDashboard, loadStarred, loadTrash]);
@@ -454,19 +460,29 @@ function HubAppContent() {
         />
 
         <main className="flex-1 min-w-0 px-4 py-5 sm:px-7 sm:py-6 lg:px-8">
+          {apiError && (
+            <div className="mb-6 rounded-lg border border-rose-300 bg-rose-50 p-4 text-sm text-rose-900 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="h-5 w-5 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
+                <div>
+                  <p className="font-semibold">Backend Connection Error</p>
+                  <p className="mt-1 text-xs leading-relaxed">{apiError}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {supabaseReady === false && (
-            <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
+            <div className="mb-6 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               <div className="flex items-start gap-3">
                 <AlertCircle className="h-5 w-5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
                 <div>
                   <p className="font-semibold">Supabase Backend Configuration Required</p>
                   <p className="mt-1 text-xs leading-relaxed">
-                    To connect the database and file storage, copy <code>.env.example</code> to{' '}
-                    <code>.env</code>, add your <code>SUPABASE_URL</code>,{' '}
-                    <code>SUPABASE_SERVICE_ROLE_KEY</code>, and{' '}
-                    <code>VITE_SUPABASE_ANON_KEY</code>, then run{' '}
-                    <code>supabase/migrations/001_initial_schema.sql</code> in your Supabase SQL
-                    Editor and restart the server.
+                    The backend API is running, but <code>SUPABASE_URL</code> or{' '}
+                    <code>SUPABASE_SERVICE_ROLE_KEY</code> is missing. Set them in your{' '}
+                    <strong>Vercel Project Settings → Environment Variables</strong> (or local{' '}
+                    <code>.env</code>) and redeploy.
                   </p>
                 </div>
               </div>

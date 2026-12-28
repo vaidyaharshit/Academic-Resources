@@ -51,11 +51,25 @@ interface FileRow {
   updated_at: string;
 }
 
-// Health check
-router.get('/health', (_req: Request, res: Response) => {
+// Health check (verifies both env config and live Supabase DB connectivity)
+router.get('/health', async (_req: Request, res: Response) => {
+  let dbConnected = false;
+  let dbError: string | null = null;
+
+  if (isSupabaseConfigured && supabaseAdmin) {
+    const { error } = await supabaseAdmin.from('departments').select('id').limit(1);
+    if (error) {
+      dbError = error.message;
+    } else {
+      dbConnected = true;
+    }
+  }
+
   res.json({
     ok: true,
     supabaseConfigured: isSupabaseConfigured,
+    dbConnected,
+    dbError,
     bucket: STORAGE_BUCKET,
     requiresContributionKey: Boolean(process.env.CONTRIBUTION_ACCESS_KEY?.trim()),
   });
