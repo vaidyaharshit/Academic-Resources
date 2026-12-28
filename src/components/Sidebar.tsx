@@ -36,9 +36,9 @@ export function Sidebar({
   const navContent = (
     <div className="flex h-full flex-col justify-between py-4 px-3">
       <div>
-        <div className="flex items-center justify-between px-3 pb-4 mb-2 border-b border-[var(--border-color)] md:hidden">
+        <div className="flex items-center justify-between px-2 pb-3.5 mb-3 border-b border-[var(--border-color)] md:hidden">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-white">
+            <div className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent-primary)] text-white">
               <GraduationCap className="h-4 w-4" />
             </div>
             <span className="text-sm font-semibold text-[var(--text-primary)]">
@@ -47,14 +47,18 @@ export function Sidebar({
           </div>
           <button
             onClick={onCloseMobile}
-            className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
+            className="rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)]"
             aria-label="Close navigation"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="space-y-1" aria-label="Main navigation">
+        <p className="px-2.5 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+          Repository
+        </p>
+
+        <nav className="space-y-0.5" aria-label="Main navigation">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive =
@@ -67,18 +71,22 @@ export function Sidebar({
                   onNavigate(item.id);
                   onCloseMobile();
                 }}
-                className={`w-full flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+                className={`relative w-full flex items-center justify-between rounded-md px-2.5 py-2 text-[13.5px] transition-colors ${
                   isActive
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent-primary)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'
+                    ? 'bg-[var(--accent-soft)] font-medium text-[var(--accent-primary)]'
+                    : 'font-normal text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]/70 hover:text-[var(--text-primary)]'
                 }`}
               >
-                <span className="flex items-center gap-3">
-                  <Icon className="h-4 w-4 shrink-0" />
+                <span className="flex items-center gap-2.5">
+                  <Icon
+                    className={`h-4 w-4 shrink-0 ${
+                      isActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  />
                   <span>{item.label}</span>
                 </span>
                 {item.id === 'trash' && trashCount > 0 && (
-                  <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-xs font-medium text-[var(--text-secondary)]">
+                  <span className="rounded px-1.5 py-0.5 text-[11px] font-medium tabular-nums bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
                     {trashCount}
                   </span>
                 )}
@@ -88,10 +96,12 @@ export function Sidebar({
         </nav>
       </div>
 
-      <div className="rounded-xl border border-[var(--border-color)] bg-[var(--bg-app)] p-3.5 text-xs text-[var(--text-secondary)]">
-        <p className="font-medium text-[var(--text-primary)]">Open Academic Repository</p>
-        <p className="mt-1 leading-relaxed text-[var(--text-muted)]">
-          Publicly accessible study materials, exam papers, and notes. No account required.
+      <div className="border-t border-[var(--border-color)] pt-3 px-2.5">
+        <p className="text-[11px] font-medium text-[var(--text-secondary)]">
+          Open Academic Access
+        </p>
+        <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-snug">
+          Public notes, papers &amp; study files. No sign-in required.
         </p>
       </div>
     </div>
@@ -99,9 +109,9 @@ export function Sidebar({
 
   return (
     <>
-      {/* Desktop Sidebar */}
+      {/* Desktop Sidebar — flush with left edge of viewport */}
       <aside className="hidden md:block w-60 shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-card)]">
-        <div className="sticky top-16 h-[calc(100vh-4rem)]">{navContent}</div>
+        <div className="sticky top-14 h-[calc(100vh-3.5rem)]">{navContent}</div>
       </aside>
 
       {/* Mobile Drawer */}
@@ -113,14 +123,14 @@ export function Sidebar({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={onCloseMobile}
-              className="fixed inset-0 bg-slate-900/45"
+              className="fixed inset-0 bg-slate-900/40"
             />
             <motion.aside
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-              className="relative z-10 h-full w-64 border-r border-[var(--border-color)] bg-[var(--bg-card)] shadow-xl"
+              className="relative z-10 h-full w-60 border-r border-[var(--border-color)] bg-[var(--bg-card)] shadow-lg"
             >
               {navContent}
             </motion.aside>

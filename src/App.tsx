@@ -444,7 +444,7 @@ function HubAppContent() {
         onPreviewFile={setPreviewFile}
       />
 
-      <div className="mx-auto flex w-full max-w-[1440px] flex-1">
+      <div className="flex w-full flex-1">
         <Sidebar
           activeView={activeView}
           onNavigate={(view) => setActiveView(view)}
@@ -453,7 +453,7 @@ function HubAppContent() {
           trashCount={trashItems.length}
         />
 
-        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+        <main className="flex-1 min-w-0 px-4 py-5 sm:px-7 sm:py-6 lg:px-8">
           {supabaseReady === false && (
             <div className="mb-6 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
               <div className="flex items-start gap-3">

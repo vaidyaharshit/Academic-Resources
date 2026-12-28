@@ -95,13 +95,13 @@ export function Header({
   };
 
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-[var(--border-color)] bg-[var(--bg-card)]/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6">
+    <header className="sticky top-0 z-30 h-14 w-full border-b border-[var(--border-color)] bg-[var(--bg-card)]">
+      <div className="flex h-full w-full items-center justify-between gap-3 px-4 sm:px-5">
         {/* Left: Menu + Brand */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 md:w-56 shrink-0">
           <button
             onClick={onOpenMobileMenu}
-            className="rounded-lg p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:hidden"
+            className="rounded-md p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] md:hidden"
             aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" />
@@ -111,15 +111,12 @@ export function Header({
             onClick={() => onNavigate('dashboard')}
             className="flex items-center gap-2.5 text-left group"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--accent-primary)] text-white shadow-xs">
-              <GraduationCap className="h-5 w-5" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--accent-primary)] text-white">
+              <GraduationCap className="h-4 w-4" />
             </div>
             <div className="hidden sm:block">
               <span className="block text-sm font-semibold tracking-tight text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
                 Academic Resource Hub
-              </span>
-              <span className="block text-[11px] text-[var(--text-muted)]">
-                Student Knowledge Repository
               </span>
             </div>
           </button>

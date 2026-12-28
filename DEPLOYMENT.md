@@ -16,7 +16,10 @@ Now prepare the project for GitHub deployment.
 
 Do not modify application functionality or UI.
 
-If GitHub authentication or permission is required, ask me before proceeding.# Deployment Guide — Academic Resource Hub (Vercel + Supabase)
+If GitHub authentication or permission is required, ask me before proceeding.
+
+
+# Deployment Guide — Academic Resource Hub (Vercel + Supabase)
 
 This guide covers deploying **Academic Resource Hub** to **Vercel** with **Supabase** (PostgreSQL + Storage).
 

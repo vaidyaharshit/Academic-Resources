@@ -1,5 +1,4 @@
-import { motion } from 'framer-motion';
-import { Building, FolderOpen, FileText, Plus, ArrowRight } from 'lucide-react';
+import { Building, Plus, ChevronRight } from 'lucide-react';
 import type { DashboardStats, Department } from '../types/hub';
 import { DepartmentIcon } from '../components/DepartmentIcon';
 import { DashboardSkeleton } from '../components/Skeletons';
@@ -25,154 +24,123 @@ export function DashboardView({
     return <DashboardSkeleton />;
   }
 
-  const summaryCards = [
-    {
-      label: 'Total Departments',
-      value: stats.totalDepartments,
-      icon: Building,
-      color: 'text-blue-600 bg-blue-50 dark:bg-blue-950/50 dark:text-blue-400',
-    },
-    {
-      label: 'Total Folders',
-      value: stats.totalFolders,
-      icon: FolderOpen,
-      color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-400',
-    },
-    {
-      label: 'Total Documents',
-      value: stats.totalFiles,
-      icon: FileText,
-      color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-400',
-    },
-  ];
-
   return (
-    <div className="space-y-8">
-      {showWelcomeHeader ? (
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">
-              Your Academic Resources, All in One Place.
-            </h1>
-            <p className="mt-1.5 text-sm text-[var(--text-secondary)]">
-              Browse exam papers, lecture notes, assignments, and practical files across all departments.
-            </p>
-          </div>
-          <button
-            onClick={onCreateDepartment}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2.5 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0 shadow-xs"
-          >
-            <Plus className="h-4 w-4" />
-            New Department
-          </button>
+    <div className="max-w-6xl space-y-6">
+      {/* Page Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">
+            {showWelcomeHeader
+              ? 'Your Academic Resources, All in One Place.'
+              : 'All Departments'}
+          </h1>
+          <p className="mt-1 text-sm text-[var(--text-secondary)]">
+            {showWelcomeHeader
+              ? 'Access exam papers, lecture notes, assignments, and practical files across departments.'
+              : 'Select a department to browse semesters, subjects, and study materials.'}
+          </p>
         </div>
-      ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
-              All Departments
-            </h1>
-            <p className="mt-1 text-sm text-[var(--text-secondary)]">
-              Select a department to explore semesters, subjects, and study materials.
-            </p>
-          </div>
-          <button
-            onClick={onCreateDepartment}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0"
-          >
-            <Plus className="h-4 w-4" />
-            New Department
-          </button>
-        </div>
-      )}
 
+        <button
+          onClick={onCreateDepartment}
+          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0"
+        >
+          <Plus className="h-4 w-4" />
+          New Department
+        </button>
+      </div>
+
+      {/* Unified Repository Summary Strip */}
       {showWelcomeHeader && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {summaryCards.map((card) => {
-            const Icon = card.icon;
-            return (
-              <div
-                key={card.label}
-                className="flex items-center justify-between rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 shadow-2xs"
-              >
-                <div>
-                  <p className="text-xs font-medium text-[var(--text-muted)] uppercase tracking-wider">
-                    {card.label}
-                  </p>
-                  <p className="mt-1.5 text-2xl font-bold text-[var(--text-primary)]">
-                    {card.value}
-                  </p>
-                </div>
-                <div className={`flex h-11 w-11 items-center justify-center rounded-xl ${card.color}`}>
-                  <Icon className="h-5 w-5" />
-                </div>
-              </div>
-            );
-          })}
+        <div className="grid grid-cols-3 divide-x divide-[var(--border-color)] rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)]">
+          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
+            <p className="text-xs text-[var(--text-muted)]">Total Departments</p>
+            <p className="mt-0.5 text-lg sm:text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+              {stats.totalDepartments}
+            </p>
+          </div>
+          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
+            <p className="text-xs text-[var(--text-muted)]">Total Folders</p>
+            <p className="mt-0.5 text-lg sm:text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+              {stats.totalFolders}
+            </p>
+          </div>
+          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
+            <p className="text-xs text-[var(--text-muted)]">Total Documents</p>
+            <p className="mt-0.5 text-lg sm:text-xl font-semibold tabular-nums text-[var(--text-primary)]">
+              {stats.totalFiles}
+            </p>
+          </div>
         </div>
       )}
 
-      <div>
+      {/* Departments Grid */}
+      <section aria-label="Departments">
         {showWelcomeHeader && (
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-medium text-[var(--text-secondary)]">
               Departments
             </h2>
-            <span className="text-xs text-[var(--text-muted)]">
-              {departments.length} department{departments.length !== 1 ? 's' : ''}
+            <span className="text-xs text-[var(--text-muted)] tabular-nums">
+              {departments.length} available
             </span>
           </div>
         )}
 
         {departments.length === 0 ? (
-          <div className="rounded-xl border border-dashed border-[var(--border-color)] bg-[var(--bg-card)] p-10 text-center">
-            <Building className="mx-auto h-10 w-10 text-[var(--text-muted)]" />
-            <h3 className="mt-3 text-sm font-semibold text-[var(--text-primary)]">
-              No departments yet
+          <div className="rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-card)] px-6 py-12 text-center">
+            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
+              <Building className="h-5 w-5" />
+            </div>
+            <h3 className="mt-3 text-sm font-medium text-[var(--text-primary)]">
+              No departments created yet
             </h3>
-            <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Create your first academic department to start organizing resources.
+            <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--text-secondary)] leading-relaxed">
+              Add an academic department to organize year-wise folders, exam papers, and lecture notes.
             </p>
+            <button
+              onClick={onCreateDepartment}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create Department
+            </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {departments.map((dept, index) => (
-              <motion.button
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+            {departments.map((dept) => (
+              <button
                 key={dept.id}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.18, delay: Math.min(index * 0.03, 0.2) }}
                 onClick={() => onOpenDepartment(dept)}
-                className="group flex flex-col justify-between rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] p-5 text-left hover:border-[var(--accent-primary)]/50 hover:shadow-md transition-all"
+                className="group flex items-start gap-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 text-left hover:border-slate-300 dark:hover:border-slate-600 hover:bg-[var(--bg-app)]/50 transition-colors"
               >
-                <div className="flex items-start justify-between gap-3 w-full">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent-primary)]">
-                    <DepartmentIcon icon={dept.icon} className="h-5 w-5" />
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all" />
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] group-hover:bg-[var(--accent-soft)] group-hover:text-[var(--accent-primary)] transition-colors">
+                  <DepartmentIcon icon={dept.icon} className="h-[18px] w-[18px]" />
                 </div>
 
-                <div className="mt-4">
-                  <h3 className="text-base font-semibold text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
-                    {dept.name}
-                  </h3>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="truncate text-[14.5px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
+                      {dept.name}
+                    </h3>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-muted)] opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </div>
+
                   {dept.description && (
-                    <p className="mt-1 text-xs text-[var(--text-muted)] line-clamp-1">
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)] line-clamp-1">
                       {dept.description}
                     </p>
                   )}
-                </div>
 
-                <div className="mt-4 flex items-center gap-4 border-t border-[var(--border-color)] pt-3 text-xs text-[var(--text-secondary)]">
-                  <span>{dept.folder_count ?? 0} folders</span>
-                  <span>•</span>
-                  <span>{dept.file_count ?? 0} documents</span>
+                  <p className="mt-2.5 text-xs text-[var(--text-secondary)] tabular-nums">
+                    {dept.folder_count ?? 0} folders · {dept.file_count ?? 0} documents
+                  </p>
                 </div>
-              </motion.button>
+              </button>
             ))}
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }
