@@ -343,6 +343,24 @@ function HubAppContent() {
     }
   };
 
+  const requestDeleteDepartment = (dept: Department) => {
+    setConfirmState({
+      open: true,
+      title: `Delete "${dept.name}"?`,
+      description: `This will permanently delete "${dept.name}" along with ${
+        dept.folder_count ?? 0
+      } folder(s) and ${dept.file_count ?? 0} document(s). This action cannot be undone.`,
+      confirmLabel: 'Delete Department',
+      destructive: true,
+      onConfirm: async () => {
+        await hubApi.deleteDepartment(dept.id);
+        showToast(`Deleted "${dept.name}".`, 'success');
+        loadDashboard();
+        loadTrash();
+      },
+    });
+  };
+
   const requestDeleteFolder = (folder: Folder) => {
     setConfirmState({
       open: true,
@@ -539,6 +557,7 @@ function HubAppContent() {
               onCreateDepartment={() =>
                 setFolderModal({ open: true, mode: 'create-department', initialName: '' })
               }
+              onDeleteDepartment={requestDeleteDepartment}
               showWelcomeHeader
             />
           )}
@@ -552,6 +571,7 @@ function HubAppContent() {
               onCreateDepartment={() =>
                 setFolderModal({ open: true, mode: 'create-department', initialName: '' })
               }
+              onDeleteDepartment={requestDeleteDepartment}
               showWelcomeHeader={false}
             />
           )}

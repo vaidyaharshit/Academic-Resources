@@ -68,6 +68,15 @@ export const hubApi = {
       body: JSON.stringify(payload),
     }),
 
+  deleteDepartment: (departmentId: string) =>
+    request<{ message: string; deletedFolders: number; deletedFiles: number }>(
+      `/departments/${departmentId}`,
+      {
+        method: 'DELETE',
+        headers: getWriteHeaders(),
+      }
+    ),
+
   getDepartmentContents: (departmentId: string, folderId?: string | null, page = 1, limit = 50) => {
     const params = new URLSearchParams({ page: String(page), limit: String(limit) });
     if (folderId) params.set('folderId', folderId);

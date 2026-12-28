@@ -223,6 +223,67 @@ router.post(
   }
 );
 
+// Delete department and clean up its storage objects
+router.delete(
+  '/departments/:id',
+  requireSupabase,
+  writeLimiter,
+  requireContributionAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const db = supabaseAdmin!;
+      const departmentId = String(req.params.id);
+
+      const { data: dept, error: dErr } = await db
+        .from('departments')
+        .select('id, name')
+        .eq('id', departmentId)
+        .maybeSingle();
+
+      if (dErr) throw dErr;
+      if (!dept) {
+        res.status(404).json({ error: 'Department not found.' });
+        return;
+      }
+
+      const { data: deptFiles } = await db
+        .from('files')
+        .select('id, storage_path')
+        .eq('department_id', departmentId);
+
+      const { data: deptFolders } = await db
+        .from('folders')
+        .select('id')
+        .eq('department_id', departmentId);
+
+      const storagePaths = (deptFiles || []).map((f) => f.storage_path).filter(Boolean);
+      if (storagePaths.length > 0) {
+        await db.storage.from(STORAGE_BUCKET).remove(storagePaths);
+      }
+
+      const itemIds = [
+        ...(deptFiles || []).map((f) => f.id),
+        ...(deptFolders || []).map((f) => f.id),
+      ];
+      if (itemIds.length > 0) {
+        await db.from('starred_items').delete().in('item_id', itemIds);
+      }
+
+      const { error: delErr } = await db.from('departments').delete().eq('id', departmentId);
+      if (delErr) throw delErr;
+
+      res.json({
+        message: `Deleted "${dept.name}".`,
+        deletedFolders: deptFolders?.length || 0,
+        deletedFiles: deptFiles?.length || 0,
+      });
+    } catch (err) {
+      console.error('Delete department error:', err);
+      res.status(500).json({ error: 'Failed to delete department.' });
+    }
+  }
+);
+
 // Get department/folder contents with breadcrumbs & pagination
 router.get('/departments/:departmentId/contents', requireSupabase, async (req: Request, res: Response) => {
   try {
