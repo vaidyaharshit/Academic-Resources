@@ -1,160 +1,215 @@
-import { Building, Plus, FolderOpen, Trash2 } from 'lucide-react';
-import type { DashboardStats, Department } from '../types/hub';
-import { DepartmentIcon } from '../components/DepartmentIcon';
-import { DashboardSkeleton } from '../components/Skeletons';
-import { ActionMenu } from '../components/ActionMenu';
+import { useEffect, useMemo, useState } from 'react';
+import { CalendarDays, Plus, StickyNote, Trash2 } from 'lucide-react';
+import {
+  QuickNote,
+  getDailyQuote,
+  getLocalDateKey,
+  loadQuickNotes,
+  saveQuickNotes,
+} from '../lib/workspaceStorage';
 
-interface DashboardViewProps {
-  loading: boolean;
-  stats: DashboardStats;
-  departments: Department[];
-  onOpenDepartment: (dept: Department) => void;
-  onCreateDepartment: () => void;
-  onDeleteDepartment: (dept: Department) => void;
-  showWelcomeHeader?: boolean;
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
 }
 
-export function DashboardView({
-  loading,
-  stats,
-  departments,
-  onOpenDepartment,
-  onCreateDepartment,
-  onDeleteDepartment,
-  showWelcomeHeader = true,
-}: DashboardViewProps) {
-  if (loading) {
-    return <DashboardSkeleton />;
-  }
+export function DashboardView() {
+  const todayKey = getLocalDateKey();
+  const formattedDate = useMemo(
+    () =>
+      new Date().toLocaleDateString('en-US', {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    []
+  );
+  const dailyQuote = useMemo(() => getDailyQuote(todayKey), [todayKey]);
+
+  const [notes, setNotes] = useState<QuickNote[]>(() => loadQuickNotes());
+  const [activeNoteId, setActiveNoteId] = useState<string | null>(() => {
+    const existing = loadQuickNotes();
+    return existing.length > 0 ? existing[0].id : null;
+  });
+
+  useEffect(() => {
+    saveQuickNotes(notes);
+  }, [notes]);
+
+  const activeNote = notes.find((n) => n.id === activeNoteId) || null;
+
+  const handleCreateNote = () => {
+    const newNote: QuickNote = {
+      id: crypto.randomUUID(),
+      title: 'Untitled note',
+      content: '',
+      updatedAt: new Date().toISOString(),
+    };
+    setNotes((prev) => [newNote, ...prev]);
+    setActiveNoteId(newNote.id);
+  };
+
+  const updateActiveNote = (fields: Partial<Pick<QuickNote, 'title' | 'content'>>) => {
+    if (!activeNoteId) return;
+    setNotes((prev) =>
+      prev.map((n) =>
+        n.id === activeNoteId
+          ? { ...n, ...fields, updatedAt: new Date().toISOString() }
+          : n
+      )
+    );
+  };
+
+  const handleDeleteNote = (id: string) => {
+    setNotes((prev) => {
+      const next = prev.filter((n) => n.id !== id);
+      if (activeNoteId === id) {
+        setActiveNoteId(next.length > 0 ? next[0].id : null);
+      }
+      return next;
+    });
+  };
 
   return (
     <div className="max-w-6xl space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-xl sm:text-[22px] font-semibold tracking-tight text-[var(--text-primary)]">
-            {showWelcomeHeader
-              ? 'Your Academic Resources, All in One Place.'
-              : 'All Departments'}
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            {showWelcomeHeader
-              ? 'Access exam papers, lecture notes, assignments, and practical files across departments.'
-              : 'Select a department to browse semesters, subjects, and study materials.'}
-          </p>
-        </div>
-
-        <button
-          onClick={onCreateDepartment}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          New Department
-        </button>
-      </div>
-
-      {/* Unified Repository Summary Strip */}
-      {showWelcomeHeader && (
-        <div className="grid grid-cols-3 divide-x divide-[var(--border-color)] rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)]">
-          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-            <p className="text-xs text-[var(--text-muted)]">Total Departments</p>
-            <p className="mt-0.5 text-lg sm:text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-              {stats.totalDepartments}
-            </p>
-          </div>
-          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-            <p className="text-xs text-[var(--text-muted)]">Total Folders</p>
-            <p className="mt-0.5 text-lg sm:text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-              {stats.totalFolders}
-            </p>
-          </div>
-          <div className="px-4 py-3 sm:px-5 sm:py-3.5">
-            <p className="text-xs text-[var(--text-muted)]">Total Documents</p>
-            <p className="mt-0.5 text-lg sm:text-xl font-semibold tabular-nums text-[var(--text-primary)]">
-              {stats.totalFiles}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Departments Grid */}
-      <section aria-label="Departments">
-        {showWelcomeHeader && (
-          <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-[var(--text-secondary)]">
-              Departments
-            </h2>
-            <span className="text-xs text-[var(--text-muted)] tabular-nums">
-              {departments.length} available
-            </span>
-          </div>
-        )}
-
-        {departments.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-card)] px-6 py-12 text-center">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--bg-subtle)] text-[var(--text-secondary)]">
-              <Building className="h-5 w-5" />
+      {/* 1. Welcome Section */}
+      <section className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-5 py-4 sm:px-6 sm:py-5 shadow-2xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
+              <span className="font-medium text-[var(--accent-primary)]">
+                {getGreeting()}
+              </span>
+              <span>•</span>
+              <span className="inline-flex items-center gap-1">
+                <CalendarDays className="h-3.5 w-3.5" />
+                {formattedDate}
+              </span>
             </div>
-            <h3 className="mt-3 text-sm font-medium text-[var(--text-primary)]">
-              No departments created yet
-            </h3>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--text-secondary)] leading-relaxed">
-              Add an academic department to organize year-wise folders, exam papers, and lecture notes.
+            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              Welcome to Your Study Space
+            </h1>
+            <p className="text-sm text-[var(--text-secondary)]">
+              Jot down key concepts, formulas, and study reminders in your personal notes space.
+            </p>
+          </div>
+
+          <div className="md:max-w-xs rounded-md border border-[var(--border-color)] bg-[var(--bg-app)] px-3.5 py-2.5">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+              Daily Note
+            </p>
+            <p className="mt-1 text-xs italic text-[var(--text-secondary)] leading-relaxed">
+              &ldquo;{dailyQuote}&rdquo;
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Quick Notes (Full-Width Workspace) */}
+      <section
+        aria-label="Quick Notes"
+        className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-5 sm:p-6 shadow-2xs space-y-4"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-color)] bg-[var(--bg-app)] text-[var(--text-secondary)]">
+              <StickyNote className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                Quick Notes
+              </h2>
+              <p className="text-xs text-[var(--text-muted)]">
+                {notes.length} note{notes.length === 1 ? '' : 's'} saved locally in your browser
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={handleCreateNote}
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>New Note</span>
+          </button>
+        </div>
+
+        {notes.length === 0 ? (
+          <div className="rounded-md border border-dashed border-[var(--border-color)] py-12 px-4 text-center">
+            <StickyNote className="mx-auto h-8 w-8 text-[var(--text-muted)]" />
+            <p className="mt-3 text-sm font-medium text-[var(--text-primary)]">
+              No notes yet
+            </p>
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
+              Capture formulas, key concepts, or reminders. Notes auto-save automatically.
             </p>
             <button
-              onClick={onCreateDepartment}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+              onClick={handleCreateNote}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md border border-[var(--border-color)] bg-[var(--bg-app)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
             >
               <Plus className="h-3.5 w-3.5" />
-              Create Department
+              Create First Note
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {departments.map((dept) => (
-              <div
-                key={dept.id}
-                onClick={() => onOpenDepartment(dept)}
-                className="group cursor-pointer flex items-start gap-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-4 text-left hover:border-slate-300 dark:hover:border-slate-600 hover:bg-[var(--bg-app)]/50 transition-colors"
-              >
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)] group-hover:bg-[var(--accent-soft)] group-hover:text-[var(--accent-primary)] transition-colors">
-                  <DepartmentIcon icon={dept.icon} className="h-[18px] w-[18px]" />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="truncate text-[14.5px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
-                      {dept.name}
-                    </h3>
-                    <ActionMenu
-                      items={[
-                        {
-                          label: 'Open Department',
-                          icon: FolderOpen,
-                          onClick: () => onOpenDepartment(dept),
-                        },
-                        {
-                          label: 'Delete Department',
-                          icon: Trash2,
-                          destructive: true,
-                          onClick: () => onDeleteDepartment(dept),
-                        },
-                      ]}
-                    />
-                  </div>
-
-                  {dept.description && (
-                    <p className="mt-0.5 text-xs text-[var(--text-muted)] line-clamp-1">
-                      {dept.description}
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div className="md:col-span-4 space-y-1.5 max-h-80 overflow-y-auto pr-1">
+              {notes.map((note) => (
+                <div
+                  key={note.id}
+                  onClick={() => setActiveNoteId(note.id)}
+                  className={`group cursor-pointer flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-xs transition-colors ${
+                    activeNoteId === note.id
+                      ? 'border-[var(--accent-primary)]/40 bg-[var(--accent-soft)] text-[var(--accent-primary)] font-medium'
+                      : 'border-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-app)]'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate">{note.title || 'Untitled note'}</p>
+                    <p className="mt-0.5 truncate text-[11px] font-normal text-[var(--text-muted)]">
+                      {note.content.trim() || 'Empty note'}
                     </p>
-                  )}
-
-                  <p className="mt-2.5 text-xs text-[var(--text-secondary)] tabular-nums">
-                    {dept.folder_count ?? 0} folders · {dept.file_count ?? 0} documents
-                  </p>
+                  </div>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteNote(note.id);
+                    }}
+                    className="rounded p-1 opacity-70 hover:opacity-100 hover:text-rose-600 shrink-0"
+                    aria-label={`Delete ${note.title || 'note'}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
+              ))}
+            </div>
+
+            {activeNote && (
+              <div className="md:col-span-8 flex flex-col gap-3 rounded-md border border-[var(--border-color)] bg-[var(--bg-app)] p-4">
+                <div className="flex items-center justify-between gap-3 border-b border-[var(--border-color)] pb-2.5">
+                  <input
+                    type="text"
+                    value={activeNote.title}
+                    onChange={(e) => updateActiveNote({ title: e.target.value })}
+                    placeholder="Note title..."
+                    className="w-full bg-transparent text-base font-medium text-[var(--text-primary)] focus:outline-none"
+                  />
+                  <span className="text-[11px] text-[var(--text-muted)] shrink-0">
+                    Auto-saved
+                  </span>
+                </div>
+                <textarea
+                  rows={10}
+                  value={activeNote.content}
+                  onChange={(e) => updateActiveNote({ content: e.target.value })}
+                  placeholder="Write your study notes here..."
+                  className="w-full resize-y bg-transparent text-sm text-[var(--text-secondary)] leading-relaxed focus:outline-none"
+                />
               </div>
-            ))}
+            )}
           </div>
         )}
       </section>

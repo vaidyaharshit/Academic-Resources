@@ -3,7 +3,6 @@ import { AlertCircle, KeyRound } from 'lucide-react';
 import { hubApi } from './lib/api';
 import type {
   AcademicFile,
-  DashboardStats,
   Department,
   Folder,
   FolderContentsResponse,
@@ -18,6 +17,7 @@ import { FolderModal } from './components/FolderModal';
 import { UploadModal } from './components/UploadModal';
 import { MoveModal } from './components/MoveModal';
 import { DashboardView } from './views/DashboardView';
+import { DepartmentsView } from './views/DepartmentsView';
 import { DepartmentBrowserView } from './views/DepartmentBrowserView';
 import { RecentFilesView } from './views/RecentFilesView';
 import { StarredFilesView } from './views/StarredFilesView';
@@ -52,13 +52,8 @@ function HubAppContent() {
   );
   const [keyInput, setKeyInput] = useState('');
 
-  // Dashboard State
+  // Departments State
   const [dashboardLoading, setDashboardLoading] = useState(true);
-  const [stats, setStats] = useState<DashboardStats>({
-    totalDepartments: 0,
-    totalFolders: 0,
-    totalFiles: 0,
-  });
   const [departments, setDepartments] = useState<Department[]>([]);
 
   // Department / Folder Browser State
@@ -114,7 +109,6 @@ function HubAppContent() {
     setDashboardLoading(true);
     try {
       const data = await hubApi.getDashboard();
-      setStats(data.stats);
       setDepartments(data.departments);
     } catch (err) {
       const code = (err as { code?: string }).code;
@@ -191,6 +185,7 @@ function HubAppContent() {
         setRequiresKey(h.requiresContributionKey);
         if (h.supabaseConfigured) {
           loadDashboard();
+          loadRecent();
           loadStarred();
           loadTrash();
         } else {
@@ -205,7 +200,7 @@ function HubAppContent() {
         );
         setDashboardLoading(false);
       });
-  }, [loadDashboard, loadStarred, loadTrash]);
+  }, [loadDashboard, loadRecent, loadStarred, loadTrash]);
 
   // Reload active view when view or folder changes
   useEffect(() => {
@@ -218,7 +213,10 @@ function HubAppContent() {
       loadStarred();
     } else if (activeView === 'trash') {
       loadTrash();
-    } else if (activeView === 'dashboard' || activeView === 'departments') {
+    } else if (activeView === 'dashboard') {
+      loadDashboard();
+      loadRecent();
+    } else if (activeView === 'departments') {
       loadDashboard();
     }
   }, [
@@ -548,31 +546,17 @@ function HubAppContent() {
             </div>
           )}
 
-          {activeView === 'dashboard' && (
-            <DashboardView
-              loading={dashboardLoading}
-              stats={stats}
-              departments={departments}
-              onOpenDepartment={handleOpenDepartment}
-              onCreateDepartment={() =>
-                setFolderModal({ open: true, mode: 'create-department', initialName: '' })
-              }
-              onDeleteDepartment={requestDeleteDepartment}
-              showWelcomeHeader
-            />
-          )}
+          {activeView === 'dashboard' && <DashboardView />}
 
           {activeView === 'departments' && (
-            <DashboardView
+            <DepartmentsView
               loading={dashboardLoading}
-              stats={stats}
               departments={departments}
               onOpenDepartment={handleOpenDepartment}
               onCreateDepartment={() =>
                 setFolderModal({ open: true, mode: 'create-department', initialName: '' })
               }
               onDeleteDepartment={requestDeleteDepartment}
-              showWelcomeHeader={false}
             />
           )}
 
