@@ -4,7 +4,6 @@ import { randomUUID } from 'crypto';
 import { supabaseAdmin, STORAGE_BUCKET, isSupabaseConfigured } from '../config/supabase.js';
 import {
   requireSupabase,
-  requireContributionAuth,
   writeLimiter,
   MAX_FILE_SIZE_BYTES,
   isAllowedFile,
@@ -12,6 +11,11 @@ import {
   sanitizeStorageSegment,
   getFileExtension,
 } from '../middleware/security.js';
+import {
+  requireAuth,
+  requireAdmin,
+  type AuthenticatedRequest,
+} from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -71,17 +75,51 @@ router.get('/health', async (_req: Request, res: Response) => {
     dbConnected,
     dbError,
     bucket: STORAGE_BUCKET,
-    requiresContributionKey: Boolean(process.env.CONTRIBUTION_ACCESS_KEY?.trim()),
   });
 });
 
-// Verify contributor access key without exposing the secret
-router.post(
-  '/auth/verify-key',
+// Authenticated user profile & trusted role
+router.get('/auth/me', requireSupabase, requireAuth, (req: Request, res: Response) => {
+  const user = (req as AuthenticatedRequest).user!;
+  res.json({ user });
+});
+
+// Allow authenticated users to update their own display name only (role cannot be modified)
+router.patch(
+  '/auth/me',
+  requireSupabase,
   writeLimiter,
-  requireContributionAuth,
-  (_req: Request, res: Response) => {
-    res.json({ valid: true });
+  requireAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const db = supabaseAdmin!;
+      const user = (req as AuthenticatedRequest).user!;
+      const fullName = String(req.body?.fullName || '').trim();
+      if (!fullName || fullName.length > 100) {
+        res.status(400).json({ error: 'Full name must be between 1 and 100 characters.' });
+        return;
+      }
+
+      const { data, error } = await db
+        .from('profiles')
+        .update({ full_name: fullName })
+        .eq('id', user.id)
+        .select('id, full_name, email, role')
+        .single();
+
+      if (error) throw error;
+      res.json({
+        user: {
+          id: data.id,
+          email: data.email,
+          fullName: data.full_name,
+          role: data.role,
+        },
+      });
+    } catch (err) {
+      console.error('Update profile error:', err);
+      res.status(500).json({ error: 'Failed to update profile.' });
+    }
   }
 );
 
@@ -145,7 +183,7 @@ async function getDescendantFolderIds(rootFolderId: string, includeTrashed = tru
 }
 
 // Dashboard summary & departments
-router.get('/dashboard', requireSupabase, async (_req: Request, res: Response) => {
+router.get('/dashboard', requireSupabase, requireAuth, async (_req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const [deptRes, folderRes, fileRes] = await Promise.all([
@@ -193,7 +231,8 @@ router.post(
   '/departments',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -238,7 +277,8 @@ router.delete(
   '/departments/:id',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -295,7 +335,7 @@ router.delete(
 );
 
 // Get department/folder contents with breadcrumbs & pagination
-router.get('/departments/:departmentId/contents', requireSupabase, async (req: Request, res: Response) => {
+router.get('/departments/:departmentId/contents', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const departmentId = String(req.params.departmentId);
@@ -396,7 +436,7 @@ router.get('/departments/:departmentId/contents', requireSupabase, async (req: R
 });
 
 // Get folder tree for move modal
-router.get('/folders/tree', requireSupabase, async (req: Request, res: Response) => {
+router.get('/folders/tree', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const departmentId = req.query.departmentId ? String(req.query.departmentId) : null;
@@ -426,7 +466,8 @@ router.post(
   '/folders',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -487,7 +528,8 @@ router.patch(
   '/folders/:id',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -589,7 +631,8 @@ router.delete(
   '/folders/:id',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -666,7 +709,8 @@ router.post(
   '/files/upload',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   upload.array('files', 10),
   async (req: Request, res: Response) => {
     try {
@@ -765,7 +809,8 @@ router.post(
   '/files/upload-url',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -830,7 +875,8 @@ router.post(
   '/files/upload-complete',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -882,7 +928,7 @@ router.post(
 );
 
 // Preview URL & track recent access
-router.get('/files/:id/preview', requireSupabase, async (req: Request, res: Response) => {
+router.get('/files/:id/preview', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const fileId = String(req.params.id);
@@ -922,7 +968,7 @@ router.get('/files/:id/preview', requireSupabase, async (req: Request, res: Resp
 });
 
 // Reliable download with original filename preserved
-router.get('/files/:id/download', requireSupabase, async (req: Request, res: Response) => {
+router.get('/files/:id/download', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const fileId = String(req.params.id);
@@ -986,7 +1032,8 @@ router.patch(
   '/files/:id',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -1060,7 +1107,8 @@ router.delete(
   '/files/:id',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -1114,7 +1162,7 @@ router.delete(
 );
 
 // Recent files
-router.get('/files/recent', requireSupabase, async (req: Request, res: Response) => {
+router.get('/files/recent', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const limit = Math.min(50, Math.max(1, parseInt(String(req.query.limit || '30'), 10) || 30));
@@ -1136,7 +1184,7 @@ router.get('/files/recent', requireSupabase, async (req: Request, res: Response)
 });
 
 // Global search across departments, folders, and files
-router.get('/search', requireSupabase, async (req: Request, res: Response) => {
+router.get('/search', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const q = String(req.query.q || '').trim();
@@ -1184,20 +1232,16 @@ router.get('/search', requireSupabase, async (req: Request, res: Response) => {
   }
 });
 
-// Starred items (browser-scoped)
-router.get('/starred', requireSupabase, async (req: Request, res: Response) => {
+// Starred items (user-scoped)
+router.get('/starred', requireSupabase, requireAuth, async (req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
-    const browserToken = String(req.query.browserToken || '').trim();
-    if (!browserToken) {
-      res.json({ files: [], folders: [], starredIds: [] });
-      return;
-    }
+    const user = (req as AuthenticatedRequest).user!;
 
     const { data: stars, error: sErr } = await db
       .from('starred_items')
       .select('*')
-      .eq('browser_token', browserToken);
+      .eq('user_id', user.id);
 
     if (sErr) throw sErr;
 
@@ -1240,15 +1284,15 @@ router.post(
   '/starred/toggle',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
-      const browserToken = String(req.body?.browserToken || '').trim();
+      const user = (req as AuthenticatedRequest).user!;
       const itemType = String(req.body?.itemType || '').trim();
       const itemId = String(req.body?.itemId || '').trim();
 
-      if (!browserToken || !['file', 'folder'].includes(itemType) || !itemId) {
+      if (!['file', 'folder'].includes(itemType) || !itemId) {
         res.status(400).json({ error: 'Invalid star toggle parameters.' });
         return;
       }
@@ -1256,7 +1300,7 @@ router.post(
       const { data: existing } = await db
         .from('starred_items')
         .select('id')
-        .eq('browser_token', browserToken)
+        .eq('user_id', user.id)
         .eq('item_type', itemType)
         .eq('item_id', itemId)
         .maybeSingle();
@@ -1266,7 +1310,7 @@ router.post(
         res.json({ starred: false });
       } else {
         await db.from('starred_items').insert({
-          browser_token: browserToken,
+          user_id: user.id,
           item_type: itemType,
           item_id: itemId,
         });
@@ -1279,8 +1323,8 @@ router.post(
   }
 );
 
-// List Trash items
-router.get('/trash', requireSupabase, async (_req: Request, res: Response) => {
+// List Trash items (Admin only)
+router.get('/trash', requireSupabase, requireAuth, requireAdmin, async (_req: Request, res: Response) => {
   try {
     const db = supabaseAdmin!;
     const { data, error } = await db
@@ -1301,7 +1345,8 @@ router.post(
   '/trash/:id/restore',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -1432,7 +1477,8 @@ router.delete(
   '/trash/:id',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;
@@ -1464,7 +1510,8 @@ router.delete(
   '/trash',
   requireSupabase,
   writeLimiter,
-  requireContributionAuth,
+  requireAuth,
+  requireAdmin,
   async (_req: Request, res: Response) => {
     try {
       const db = supabaseAdmin!;

@@ -87,14 +87,14 @@ export function PreviewModal({ file, onClose }: PreviewModalProps) {
                     Open Tab
                   </a>
                 )}
-                <a
-                  href={hubApi.getFileDownloadUrl(file.id)}
-                  download={file.name}
+                <button
+                  type="button"
+                  onClick={() => hubApi.downloadFile(file.id, file.name)}
                   className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download
-                </a>
+                </button>
                 <button
                   onClick={onClose}
                   className="rounded-lg p-1.5 text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors"
@@ -115,14 +115,14 @@ export function PreviewModal({ file, onClose }: PreviewModalProps) {
               ) : error ? (
                 <div className="text-center max-w-sm space-y-3">
                   <p className="text-sm text-rose-600">{error}</p>
-                  <a
-                    href={hubApi.getFileDownloadUrl(file.id)}
-                    download={file.name}
+                  <button
+                    type="button"
+                    onClick={() => hubApi.downloadFile(file.id, file.name)}
                     className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white"
                   >
                     <Download className="h-4 w-4" />
                     Download File
-                  </a>
+                  </button>
                 </div>
               ) : canRenderImage && previewUrl ? (
                 <img
@@ -147,14 +147,14 @@ export function PreviewModal({ file, onClose }: PreviewModalProps) {
                   <p className="text-xs text-[var(--text-secondary)]">
                     Download <strong>{file.name}</strong> to open it on your device.
                   </p>
-                  <a
-                    href={hubApi.getFileDownloadUrl(file.id)}
-                    download={file.name}
+                  <button
+                    type="button"
+                    onClick={() => hubApi.downloadFile(file.id, file.name)}
                     className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
                   >
                     <Download className="h-4 w-4" />
                     Download ({formatFileSize(file.file_size)})
-                  </a>
+                  </button>
                 </div>
               )}
             </div>

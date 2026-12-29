@@ -1,8 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { AlertCircle, CheckCircle2, KeyRound } from 'lucide-react';
-import { hubApi, setSessionContributionKey } from './lib/api';
+import { AlertCircle } from 'lucide-react';
+import { hubApi } from './lib/api';
+import { supabase } from './lib/supabase';
 import type {
   AcademicFile,
+  AuthUser,
   Department,
   Folder,
   FolderContentsResponse,
@@ -10,6 +12,7 @@ import type {
   TrashItem,
 } from './types/hub';
 import { ToastProvider, useToast } from './components/ToastProvider';
+import { AuthPage } from './components/AuthPage';
 import { Header } from './components/Header';
 import { Sidebar } from './components/Sidebar';
 import { ConfirmDialog } from './components/ConfirmDialog';
@@ -41,14 +44,15 @@ function HubAppContent() {
     localStorage.setItem('arh_theme', theme);
   }, [theme]);
 
+  // Auth & Session State
+  const [authChecking, setAuthChecking] = useState(true);
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+
   // Navigation & Setup State
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [supabaseReady, setSupabaseReady] = useState<boolean | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [isContributorUnlocked, setIsContributorUnlocked] = useState(false);
-  const [verifyingKey, setVerifyingKey] = useState(false);
-  const [keyInput, setKeyInput] = useState('');
 
   // Departments State
   const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -102,6 +106,8 @@ function HubAppContent() {
   } | null>(null);
   const [confirmLoading, setConfirmLoading] = useState(false);
 
+  const isAdmin = currentUser?.role === 'admin';
+
   // Data Fetchers
   const loadDashboard = useCallback(async () => {
     setDashboardLoading(true);
@@ -113,7 +119,7 @@ function HubAppContent() {
       if (code === 'SUPABASE_NOT_CONFIGURED') {
         setSupabaseReady(false);
       } else {
-        showToast(err instanceof Error ? err.message : 'Failed to load dashboard.', 'error');
+        showToast(err instanceof Error ? err.message : 'Failed to load departments.', 'error');
       }
     } finally {
       setDashboardLoading(false);
@@ -155,13 +161,14 @@ function HubAppContent() {
       setStarredFiles(res.files);
       setStarredIds(new Set(res.starredIds));
     } catch {
-      // silent on initial background load
+      // silent on background load
     } finally {
       setStarredLoading(false);
     }
   }, []);
 
   const loadTrash = useCallback(async () => {
+    if (!isAdmin) return;
     setTrashLoading(true);
     try {
       const res = await hubApi.getTrash();
@@ -171,17 +178,67 @@ function HubAppContent() {
     } finally {
       setTrashLoading(false);
     }
-  }, [showToast]);
+  }, [isAdmin, showToast]);
 
-  // Initial Load (always starts locked; never restores unlock state from localStorage)
+  // Verify Auth Session on Startup & Listen to Auth Changes
   useEffect(() => {
-    setSessionContributionKey(null);
-    setIsContributorUnlocked(false);
-    try {
-      localStorage.removeItem('arh_contribution_key');
-    } catch {
-      // ignore
+    if (!supabase) {
+      setAuthChecking(false);
+      return;
     }
+
+    let mounted = true;
+
+    const syncSession = async () => {
+      try {
+        const { data } = await supabase!.auth.getSession();
+        if (!data.session) {
+          if (mounted) {
+            setCurrentUser(null);
+            setAuthChecking(false);
+          }
+          return;
+        }
+        const { user } = await hubApi.getMe();
+        if (mounted) {
+          setCurrentUser(user);
+        }
+      } catch {
+        if (mounted) {
+          setCurrentUser(null);
+        }
+      } finally {
+        if (mounted) {
+          setAuthChecking(false);
+        }
+      }
+    };
+
+    syncSession();
+
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || !session) {
+        setCurrentUser(null);
+        setActiveView('dashboard');
+        setDepartments([]);
+        setRecentFiles([]);
+        setStarredFiles([]);
+        setStarredFolders([]);
+        setStarredIds(new Set());
+        setTrashItems([]);
+        setFolderContents(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
+
+  // Load Backend Health & Initial Data once Authenticated
+  useEffect(() => {
+    if (!currentUser) return;
 
     hubApi
       .getHealth()
@@ -192,7 +249,9 @@ function HubAppContent() {
           loadDashboard();
           loadRecent();
           loadStarred();
-          loadTrash();
+          if (currentUser.role === 'admin') {
+            loadTrash();
+          }
         } else {
           setDashboardLoading(false);
         }
@@ -205,11 +264,11 @@ function HubAppContent() {
         );
         setDashboardLoading(false);
       });
-  }, [loadDashboard, loadRecent, loadStarred, loadTrash]);
+  }, [currentUser, loadDashboard, loadRecent, loadStarred, loadTrash]);
 
   // Reload active view when view or folder changes
   useEffect(() => {
-    if (!supabaseReady) return;
+    if (!currentUser || !supabaseReady) return;
     if (activeView === 'department' && activeDepartmentId) {
       loadFolderContents(activeDepartmentId, activeFolderId, browserPage);
     } else if (activeView === 'recent') {
@@ -217,7 +276,8 @@ function HubAppContent() {
     } else if (activeView === 'starred') {
       loadStarred();
     } else if (activeView === 'trash') {
-      loadTrash();
+      if (isAdmin) loadTrash();
+      else setActiveView('dashboard');
     } else if (activeView === 'dashboard') {
       loadDashboard();
       loadRecent();
@@ -225,6 +285,8 @@ function HubAppContent() {
       loadDashboard();
     }
   }, [
+    currentUser,
+    isAdmin,
     supabaseReady,
     activeView,
     activeDepartmentId,
@@ -236,6 +298,15 @@ function HubAppContent() {
     loadTrash,
     loadDashboard,
   ]);
+
+  const handleLogout = async () => {
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    setCurrentUser(null);
+    setActiveView('dashboard');
+    showToast('Signed out successfully.', 'info');
+  };
 
   // Navigation Handlers
   const handleOpenDepartment = (dept: Department) => {
@@ -287,6 +358,7 @@ function HubAppContent() {
     icon?: string;
     description?: string;
   }) => {
+    if (!isAdmin) return;
     setModalSubmitting(true);
     try {
       if (folderModal.mode === 'create-department') {
@@ -324,7 +396,7 @@ function HubAppContent() {
   };
 
   const handleMoveSubmit = async (targetFolderId: string | null) => {
-    if (!moveModal) return;
+    if (!moveModal || !isAdmin) return;
     setModalSubmitting(true);
     try {
       if (moveModal.itemType === 'folder') {
@@ -347,6 +419,7 @@ function HubAppContent() {
   };
 
   const requestDeleteDepartment = (dept: Department) => {
+    if (!isAdmin) return;
     setConfirmState({
       open: true,
       title: `Delete "${dept.name}"?`,
@@ -365,6 +438,7 @@ function HubAppContent() {
   };
 
   const requestDeleteFolder = (folder: Folder) => {
+    if (!isAdmin) return;
     setConfirmState({
       open: true,
       title: `Move "${folder.name}" to Trash?`,
@@ -386,6 +460,7 @@ function HubAppContent() {
   };
 
   const requestDeleteFile = (file: AcademicFile) => {
+    if (!isAdmin) return;
     setConfirmState({
       open: true,
       title: `Move "${file.name}" to Trash?`,
@@ -404,6 +479,7 @@ function HubAppContent() {
   };
 
   const handleRestoreTrash = async (item: TrashItem) => {
+    if (!isAdmin) return;
     try {
       await hubApi.restoreTrashItem(item.id);
       showToast(`Restored "${item.item_name}".`, 'success');
@@ -415,6 +491,7 @@ function HubAppContent() {
   };
 
   const requestPermanentDelete = (item: TrashItem) => {
+    if (!isAdmin) return;
     setConfirmState({
       open: true,
       title: `Permanently delete "${item.item_name}"?`,
@@ -431,6 +508,7 @@ function HubAppContent() {
   };
 
   const requestEmptyTrash = () => {
+    if (!isAdmin) return;
     setConfirmState({
       open: true,
       title: 'Empty Trash?',
@@ -459,9 +537,42 @@ function HubAppContent() {
     }
   };
 
+  // Show loading screen while verifying session (no flash of protected content)
+  if (authChecking) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-primary)]">
+        <div className="text-center space-y-3">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-[var(--accent-primary)] border-t-transparent" />
+          <p className="text-sm text-[var(--text-secondary)]">Verifying session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Block entire website for unauthenticated visitors
+  if (!currentUser) {
+    return (
+      <AuthPage
+        theme={theme}
+        onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
+        onAuthenticated={(user) => {
+          setCurrentUser(user);
+          setActiveView('dashboard');
+          showToast(
+            `Signed in as ${user.fullName || user.email} (${
+              user.role === 'admin' ? 'Admin' : 'Student'
+            }).`,
+            'success'
+          );
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
       <Header
+        user={currentUser}
         theme={theme}
         onToggleTheme={() => setTheme((t) => (t === 'light' ? 'dark' : 'light'))}
         onOpenMobileMenu={() => setMobileMenuOpen(true)}
@@ -469,15 +580,17 @@ function HubAppContent() {
         onOpenDepartment={handleOpenDepartment}
         onOpenFolder={handleOpenFolder}
         onPreviewFile={setPreviewFile}
+        onLogout={handleLogout}
       />
 
       <div className="flex w-full flex-1">
         <Sidebar
           activeView={activeView}
+          isAdmin={isAdmin}
           onNavigate={(view) => setActiveView(view)}
           mobileOpen={mobileMenuOpen}
           onCloseMobile={() => setMobileMenuOpen(false)}
-          trashCount={trashItems.length}
+          trashCount={isAdmin ? trashItems.length : 0}
         />
 
         <main className="flex-1 min-w-0 px-4 py-5 sm:px-7 sm:py-6 lg:px-8">
@@ -510,96 +623,12 @@ function HubAppContent() {
             </div>
           )}
 
-          {/* Persistent Contributor Access Key Banner */}
-          <div
-            className={`mb-6 rounded-xl border p-4 text-sm transition-colors ${
-              isContributorUnlocked
-                ? 'border-emerald-200 bg-emerald-50/70 text-slate-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-slate-200'
-                : 'border-blue-200 bg-blue-50/70 text-slate-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-slate-200'
-            }`}
-          >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-start gap-2.5">
-                {isContributorUnlocked ? (
-                  <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
-                ) : (
-                  <KeyRound className="h-5 w-5 shrink-0 mt-0.5 text-[var(--accent-primary)]" />
-                )}
-                <div>
-                  <p className="font-semibold">
-                    {isContributorUnlocked
-                      ? 'Contributor Access Unlocked'
-                      : 'Contributor Access Key Enabled'}
-                  </p>
-                  <p className="text-xs text-[var(--text-secondary)]">
-                    {isContributorUnlocked
-                      ? 'Protected operations (uploading files, creating folders, and managing items) are unlocked for this session.'
-                      : 'Browsing and downloading are public. Enter the contributor key to upload, create folders, or manage items.'}
-                  </p>
-                </div>
-              </div>
-
-              {isContributorUnlocked ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSessionContributionKey(null);
-                    setIsContributorUnlocked(false);
-                    showToast('Contributor access locked.', 'info');
-                  }}
-                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors shrink-0"
-                >
-                  Lock Access
-                </button>
-              ) : (
-                <form
-                  onSubmit={async (e) => {
-                    e.preventDefault();
-                    if (!keyInput.trim() || verifyingKey) return;
-                    setVerifyingKey(true);
-                    try {
-                      await hubApi.verifyContributionKey(keyInput);
-                      setIsContributorUnlocked(true);
-                      setKeyInput('');
-                      showToast('Contributor access unlocked for this session.', 'success');
-                    } catch (err) {
-                      setSessionContributionKey(null);
-                      setIsContributorUnlocked(false);
-                      showToast(
-                        err instanceof Error ? err.message : 'Invalid contributor access key.',
-                        'error'
-                      );
-                    } finally {
-                      setVerifyingKey(false);
-                    }
-                  }}
-                  className="flex items-center gap-2 shrink-0"
-                >
-                  <input
-                    type="password"
-                    value={keyInput}
-                    onChange={(e) => setKeyInput(e.target.value)}
-                    placeholder="Enter access key"
-                    disabled={verifyingKey}
-                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={verifyingKey || !keyInput.trim()}
-                    className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
-                  >
-                    {verifyingKey ? 'Verifying...' : 'Unlock'}
-                  </button>
-                </form>
-              )}
-            </div>
-          </div>
-
           {activeView === 'dashboard' && <DashboardView />}
 
           {activeView === 'departments' && (
             <DepartmentsView
               loading={dashboardLoading}
+              isAdmin={isAdmin}
               departments={departments}
               onOpenDepartment={handleOpenDepartment}
               onCreateDepartment={() =>
@@ -612,6 +641,7 @@ function HubAppContent() {
           {activeView === 'department' && (
             <DepartmentBrowserView
               loading={browserLoading}
+              isAdmin={isAdmin}
               data={folderContents}
               starredIds={starredIds}
               onNavigateRoot={() => setActiveView('departments')}
@@ -690,7 +720,7 @@ function HubAppContent() {
             />
           )}
 
-          {activeView === 'trash' && (
+          {activeView === 'trash' && isAdmin && (
             <TrashView
               loading={trashLoading}
               items={trashItems}
@@ -707,51 +737,56 @@ function HubAppContent() {
         <PreviewModal file={previewFile} onClose={() => setPreviewFile(null)} />
       </Suspense>
 
-      <UploadModal
-        open={uploadOpen}
-        folderId={activeFolderId}
-        folderName={folderContents?.currentFolder?.name || 'Folder'}
-        onClose={() => setUploadOpen(false)}
-        onUploaded={() => {
-          if (activeDepartmentId) loadFolderContents(activeDepartmentId, activeFolderId, browserPage);
-          loadDashboard();
-        }}
-      />
+      {isAdmin && (
+        <>
+          <UploadModal
+            open={uploadOpen}
+            folderId={activeFolderId}
+            folderName={folderContents?.currentFolder?.name || 'Folder'}
+            onClose={() => setUploadOpen(false)}
+            onUploaded={() => {
+              if (activeDepartmentId)
+                loadFolderContents(activeDepartmentId, activeFolderId, browserPage);
+              loadDashboard();
+            }}
+          />
 
-      <FolderModal
-        open={folderModal.open}
-        mode={folderModal.mode}
-        initialName={folderModal.initialName}
-        loading={modalSubmitting}
-        onClose={() => setFolderModal({ open: false, mode: 'create-folder' })}
-        onSubmit={handleFolderModalSubmit}
-      />
+          <FolderModal
+            open={folderModal.open}
+            mode={folderModal.mode}
+            initialName={folderModal.initialName}
+            loading={modalSubmitting}
+            onClose={() => setFolderModal({ open: false, mode: 'create-folder' })}
+            onSubmit={handleFolderModalSubmit}
+          />
 
-      {moveModal && (
-        <MoveModal
-          open={moveModal.open}
-          itemType={moveModal.itemType}
-          itemId={moveModal.itemId}
-          itemName={moveModal.itemName}
-          departmentId={moveModal.departmentId}
-          currentParentId={moveModal.currentParentId}
-          loading={modalSubmitting}
-          onClose={() => setMoveModal(null)}
-          onMove={handleMoveSubmit}
-        />
-      )}
+          {moveModal && (
+            <MoveModal
+              open={moveModal.open}
+              itemType={moveModal.itemType}
+              itemId={moveModal.itemId}
+              itemName={moveModal.itemName}
+              departmentId={moveModal.departmentId}
+              currentParentId={moveModal.currentParentId}
+              loading={modalSubmitting}
+              onClose={() => setMoveModal(null)}
+              onMove={handleMoveSubmit}
+            />
+          )}
 
-      {confirmState && (
-        <ConfirmDialog
-          open={confirmState.open}
-          title={confirmState.title}
-          description={confirmState.description}
-          confirmLabel={confirmState.confirmLabel}
-          destructive={confirmState.destructive}
-          loading={confirmLoading}
-          onConfirm={executeConfirm}
-          onCancel={() => !confirmLoading && setConfirmState(null)}
-        />
+          {confirmState && (
+            <ConfirmDialog
+              open={confirmState.open}
+              title={confirmState.title}
+              description={confirmState.description}
+              confirmLabel={confirmState.confirmLabel}
+              destructive={confirmState.destructive}
+              loading={confirmLoading}
+              onConfirm={executeConfirm}
+              onCancel={() => !confirmLoading && setConfirmState(null)}
+            />
+          )}
+        </>
       )}
     </div>
   );

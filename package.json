@@ -11,6 +11,7 @@
     "build:server": "tsc -p tsconfig.server.json",
     "start": "node dist-server/index.js",
     "verify:supabase": "tsx server/verify-supabase.ts",
+    "provision:admin": "tsx server/provision-admin.ts",
     "lint": "tsc --noEmit",
     "preview": "vite preview"
   },

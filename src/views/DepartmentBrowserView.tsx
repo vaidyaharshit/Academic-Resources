@@ -21,6 +21,7 @@ import { FolderListSkeleton } from '../components/Skeletons';
 
 interface DepartmentBrowserViewProps {
   loading: boolean;
+  isAdmin: boolean;
   data: FolderContentsResponse | null;
   starredIds: Set<string>;
   onNavigateRoot: () => void;
@@ -41,6 +42,7 @@ interface DepartmentBrowserViewProps {
 
 export function DepartmentBrowserView({
   loading,
+  isAdmin,
   data,
   starredIds,
   onNavigateRoot,
@@ -121,25 +123,27 @@ export function DepartmentBrowserView({
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <button
-            onClick={onCreateFolder}
-            className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
-          >
-            <FolderPlus className="h-4 w-4 text-[var(--accent-primary)]" />
-            <span>{currentFolder ? 'New Subfolder' : 'New Folder'}</span>
-          </button>
-
-          {currentFolder && (
+        {isAdmin && (
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
-              onClick={onUploadFiles}
-              className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shadow-xs"
+              onClick={onCreateFolder}
+              className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3.5 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition-colors"
             >
-              <Upload className="h-4 w-4" />
-              <span>Upload Files</span>
+              <FolderPlus className="h-4 w-4 text-[var(--accent-primary)]" />
+              <span>{currentFolder ? 'New Subfolder' : 'New Folder'}</span>
             </button>
-          )}
-        </div>
+
+            {currentFolder && (
+              <button
+                onClick={onUploadFiles}
+                className="inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shadow-xs"
+              >
+                <Upload className="h-4 w-4" />
+                <span>Upload Files</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Folders Section */}
@@ -159,13 +163,15 @@ export function DepartmentBrowserView({
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
               Create folders (e.g., First Year, Semester 1, Notes, Mid Sem Papers) to organize documents.
             </p>
-            <button
-              onClick={onCreateFolder}
-              className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
-            >
-              <FolderPlus className="h-4 w-4" />
-              Create First Folder
-            </button>
+            {isAdmin && (
+              <button
+                onClick={onCreateFolder}
+                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+              >
+                <FolderPlus className="h-4 w-4" />
+                Create First Folder
+              </button>
+            )}
           </div>
         ) : folders.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5">
@@ -205,31 +211,33 @@ export function DepartmentBrowserView({
                       <Star className={`h-4 w-4 ${isStarred ? 'fill-current' : ''}`} />
                     </button>
 
-                    <ActionMenu
-                      items={[
-                        {
-                          label: 'Open Folder',
-                          icon: FolderIcon,
-                          onClick: () => onNavigateFolder(folder.id),
-                        },
-                        {
-                          label: 'Rename',
-                          icon: Pencil,
-                          onClick: () => onRenameFolder(folder),
-                        },
-                        {
-                          label: 'Move',
-                          icon: FolderInput,
-                          onClick: () => onMoveFolder(folder),
-                        },
-                        {
-                          label: 'Move to Trash',
-                          icon: Trash2,
-                          destructive: true,
-                          onClick: () => onDeleteFolder(folder),
-                        },
-                      ]}
-                    />
+                    {isAdmin && (
+                      <ActionMenu
+                        items={[
+                          {
+                            label: 'Open Folder',
+                            icon: FolderIcon,
+                            onClick: () => onNavigateFolder(folder.id),
+                          },
+                          {
+                            label: 'Rename',
+                            icon: Pencil,
+                            onClick: () => onRenameFolder(folder),
+                          },
+                          {
+                            label: 'Move',
+                            icon: FolderInput,
+                            onClick: () => onMoveFolder(folder),
+                          },
+                          {
+                            label: 'Move to Trash',
+                            icon: Trash2,
+                            destructive: true,
+                            onClick: () => onDeleteFolder(folder),
+                          },
+                        ]}
+                      />
+                    )}
                   </div>
                 </div>
               );
@@ -256,13 +264,15 @@ export function DepartmentBrowserView({
               <p className="mt-1 text-xs text-[var(--text-secondary)]">
                 Upload PDFs, lecture notes, assignments, or images to share with students.
               </p>
-              <button
-                onClick={onUploadFiles}
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
-              >
-                <Upload className="h-4 w-4" />
-                Upload Files
-              </button>
+              {isAdmin && (
+                <button
+                  onClick={onUploadFiles}
+                  className="mt-4 inline-flex items-center gap-2 rounded-lg bg-[var(--accent-primary)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+                >
+                  <Upload className="h-4 w-4" />
+                  Upload Files
+                </button>
+              )}
             </div>
           ) : (
             <div className="overflow-hidden rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)]">
@@ -318,14 +328,14 @@ export function DepartmentBrowserView({
                                   <Eye className="h-4 w-4" />
                                 </button>
                               )}
-                              <a
-                                href={hubApi.getFileDownloadUrl(file.id)}
-                                download={file.name}
+                              <button
+                                type="button"
+                                onClick={() => hubApi.downloadFile(file.id, file.name)}
                                 className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-primary)] transition-colors"
                                 title="Download"
                               >
                                 <Download className="h-4 w-4" />
-                              </a>
+                              </button>
                               <button
                                 onClick={() => onToggleStar('file', file.id)}
                                 className={`rounded-lg p-1.5 transition-colors ${
@@ -337,31 +347,33 @@ export function DepartmentBrowserView({
                               >
                                 <Star className={`h-4 w-4 ${isStarred ? 'fill-current' : ''}`} />
                               </button>
-                              <ActionMenu
-                                items={[
-                                  {
-                                    label: canPreview ? 'Preview' : 'View Info',
-                                    icon: Eye,
-                                    onClick: () => onPreviewFile(file),
-                                  },
-                                  {
-                                    label: 'Rename',
-                                    icon: Pencil,
-                                    onClick: () => onRenameFile(file),
-                                  },
-                                  {
-                                    label: 'Move',
-                                    icon: FolderInput,
-                                    onClick: () => onMoveFile(file),
-                                  },
-                                  {
-                                    label: 'Move to Trash',
-                                    icon: Trash2,
-                                    destructive: true,
-                                    onClick: () => onDeleteFile(file),
-                                  },
-                                ]}
-                              />
+                              {isAdmin && (
+                                <ActionMenu
+                                  items={[
+                                    {
+                                      label: canPreview ? 'Preview' : 'View Info',
+                                      icon: Eye,
+                                      onClick: () => onPreviewFile(file),
+                                    },
+                                    {
+                                      label: 'Rename',
+                                      icon: Pencil,
+                                      onClick: () => onRenameFile(file),
+                                    },
+                                    {
+                                      label: 'Move',
+                                      icon: FolderInput,
+                                      onClick: () => onMoveFile(file),
+                                    },
+                                    {
+                                      label: 'Move to Trash',
+                                      icon: Trash2,
+                                      destructive: true,
+                                      onClick: () => onDeleteFile(file),
+                                    },
+                                  ]}
+                                />
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -393,14 +405,14 @@ export function DepartmentBrowserView({
                         </div>
                       </button>
                       <div className="flex items-center gap-1 shrink-0">
-                        <a
-                          href={hubApi.getFileDownloadUrl(file.id)}
-                          download={file.name}
+                        <button
+                          type="button"
+                          onClick={() => hubApi.downloadFile(file.id, file.name)}
                           className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                           aria-label="Download"
                         >
                           <Download className="h-4 w-4" />
-                        </a>
+                        </button>
                         <button
                           onClick={() => onToggleStar('file', file.id)}
                           className={`rounded-lg p-1.5 ${
@@ -410,31 +422,33 @@ export function DepartmentBrowserView({
                         >
                           <Star className={`h-4 w-4 ${isStarred ? 'fill-current' : ''}`} />
                         </button>
-                        <ActionMenu
-                          items={[
-                            {
-                              label: 'Preview',
-                              icon: Eye,
-                              onClick: () => onPreviewFile(file),
-                            },
-                            {
-                              label: 'Rename',
-                              icon: Pencil,
-                              onClick: () => onRenameFile(file),
-                            },
-                            {
-                              label: 'Move',
-                              icon: FolderInput,
-                              onClick: () => onMoveFile(file),
-                            },
-                            {
-                              label: 'Move to Trash',
-                              icon: Trash2,
-                              destructive: true,
-                              onClick: () => onDeleteFile(file),
-                            },
-                          ]}
-                        />
+                        {isAdmin && (
+                          <ActionMenu
+                            items={[
+                              {
+                                label: 'Preview',
+                                icon: Eye,
+                                onClick: () => onPreviewFile(file),
+                              },
+                              {
+                                label: 'Rename',
+                                icon: Pencil,
+                                onClick: () => onRenameFile(file),
+                              },
+                              {
+                                label: 'Move',
+                                icon: FolderInput,
+                                onClick: () => onMoveFile(file),
+                              },
+                              {
+                                label: 'Move to Trash',
+                                icon: Trash2,
+                                destructive: true,
+                                onClick: () => onDeleteFile(file),
+                              },
+                            ]}
+                          />
+                        )}
                       </div>
                     </div>
                   );

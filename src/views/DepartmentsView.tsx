@@ -6,6 +6,7 @@ import { ActionMenu } from '../components/ActionMenu';
 
 interface DepartmentsViewProps {
   loading: boolean;
+  isAdmin: boolean;
   departments: Department[];
   onOpenDepartment: (dept: Department) => void;
   onCreateDepartment: () => void;
@@ -14,6 +15,7 @@ interface DepartmentsViewProps {
 
 export function DepartmentsView({
   loading,
+  isAdmin,
   departments,
   onOpenDepartment,
   onCreateDepartment,
@@ -34,13 +36,15 @@ export function DepartmentsView({
             Select a department to browse semesters, subjects, and study materials.
           </p>
         </div>
-        <button
-          onClick={onCreateDepartment}
-          className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0"
-        >
-          <Plus className="h-4 w-4" />
-          New Department
-        </button>
+        {isAdmin && (
+          <button
+            onClick={onCreateDepartment}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-sm font-medium text-white hover:bg-[var(--accent-hover)] transition-colors shrink-0"
+          >
+            <Plus className="h-4 w-4" />
+            New Department
+          </button>
+        )}
       </div>
 
       {departments.length === 0 ? (
@@ -54,13 +58,15 @@ export function DepartmentsView({
           <p className="mx-auto mt-1 max-w-sm text-xs text-[var(--text-secondary)] leading-relaxed">
             Add an academic department to organize year-wise folders, exam papers, and lecture notes.
           </p>
-          <button
-            onClick={onCreateDepartment}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Create Department
-          </button>
+          {isAdmin && (
+            <button
+              onClick={onCreateDepartment}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-md bg-[var(--accent-primary)] px-3.5 py-2 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Create Department
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
@@ -79,21 +85,23 @@ export function DepartmentsView({
                   <h3 className="truncate text-[14.5px] font-medium text-[var(--text-primary)] group-hover:text-[var(--accent-primary)] transition-colors">
                     {dept.name}
                   </h3>
-                  <ActionMenu
-                    items={[
-                      {
-                        label: 'Open Department',
-                        icon: FolderOpen,
-                        onClick: () => onOpenDepartment(dept),
-                      },
-                      {
-                        label: 'Delete Department',
-                        icon: Trash2,
-                        destructive: true,
-                        onClick: () => onDeleteDepartment(dept),
-                      },
-                    ]}
-                  />
+                  {isAdmin && (
+                    <ActionMenu
+                      items={[
+                        {
+                          label: 'Open Department',
+                          icon: FolderOpen,
+                          onClick: () => onOpenDepartment(dept),
+                        },
+                        {
+                          label: 'Delete Department',
+                          icon: Trash2,
+                          destructive: true,
+                          onClick: () => onDeleteDepartment(dept),
+                        },
+                      ]}
+                    />
+                  )}
                 </div>
 
                 {dept.description && (

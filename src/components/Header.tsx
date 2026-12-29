@@ -8,12 +8,22 @@ import {
   Folder,
   Building,
   X,
+  LogOut,
+  ShieldCheck,
 } from 'lucide-react';
 import { hubApi } from '../lib/api';
-import type { AcademicFile, Department, Folder as FolderType, NavView, SearchResults } from '../types/hub';
+import type {
+  AcademicFile,
+  AuthUser,
+  Department,
+  Folder as FolderType,
+  NavView,
+  SearchResults,
+} from '../types/hub';
 import { FileIcon } from './FileIcon';
 
 interface HeaderProps {
+  user: AuthUser;
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
   onOpenMobileMenu: () => void;
@@ -21,9 +31,11 @@ interface HeaderProps {
   onOpenDepartment: (dept: Department) => void;
   onOpenFolder: (departmentId: string, folderId: string) => void;
   onPreviewFile: (file: AcademicFile) => void;
+  onLogout: () => void;
 }
 
 export function Header({
+  user,
   theme,
   onToggleTheme,
   onOpenMobileMenu,
@@ -31,6 +43,7 @@ export function Header({
   onOpenDepartment,
   onOpenFolder,
   onPreviewFile,
+  onLogout,
 }: HeaderProps) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResults | null>(null);
@@ -242,20 +255,20 @@ export function Header({
           )}
         </div>
 
-        {/* Right: Simple Nav & Theme Toggle */}
-        <div className="flex items-center gap-1.5">
-          <button
-            onClick={() => onNavigate('departments')}
-            className="hidden lg:inline-flex rounded-lg px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            Departments
-          </button>
-          <button
-            onClick={() => onNavigate('recent')}
-            className="hidden lg:inline-flex rounded-lg px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors"
-          >
-            Recent
-          </button>
+        {/* Right: User Badge, Theme Toggle & Logout */}
+        <div className="flex items-center gap-2">
+          <div className="hidden md:flex items-center gap-2 rounded-lg border border-[var(--border-color)] bg-[var(--bg-app)] px-2.5 py-1 text-xs">
+            {user.role === 'admin' && (
+              <ShieldCheck className="h-3.5 w-3.5 text-[var(--accent-primary)] shrink-0" />
+            )}
+            <span className="max-w-[140px] truncate font-medium text-[var(--text-primary)]">
+              {user.fullName || user.email}
+            </span>
+            <span className="rounded bg-[var(--accent-soft)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--accent-primary)]">
+              {user.role === 'admin' ? 'Admin' : 'Student'}
+            </span>
+          </div>
+
           <button
             onClick={onToggleTheme}
             className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] p-2 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] transition-colors"
@@ -263,6 +276,16 @@ export function Header({
             aria-label="Toggle theme"
           >
             {theme === 'light' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+          </button>
+
+          <button
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 transition-colors"
+            title="Sign out"
+            aria-label="Sign out"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
       </div>

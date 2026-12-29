@@ -103,14 +103,14 @@ export function RecentFilesView({
                           >
                             <Eye className="h-4 w-4" />
                           </button>
-                          <a
-                            href={hubApi.getFileDownloadUrl(file.id)}
-                            download={file.name}
+                          <button
+                            type="button"
+                            onClick={() => hubApi.downloadFile(file.id, file.name)}
                             className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--accent-primary)]"
                             title="Download"
                           >
                             <Download className="h-4 w-4" />
-                          </a>
+                          </button>
                           <button
                             onClick={() => onToggleStar('file', file.id)}
                             className={`rounded-lg p-1.5 ${
@@ -149,13 +149,14 @@ export function RecentFilesView({
                     </div>
                   </button>
                   <div className="flex items-center gap-1 shrink-0">
-                    <a
-                      href={hubApi.getFileDownloadUrl(file.id)}
-                      download={file.name}
+                    <button
+                      type="button"
+                      onClick={() => hubApi.downloadFile(file.id, file.name)}
                       className="rounded-lg p-1.5 text-[var(--text-secondary)]"
+                      aria-label="Download"
                     >
                       <Download className="h-4 w-4" />
-                    </a>
+                    </button>
                     <button
                       onClick={() => onToggleStar('file', file.id)}
                       className={`rounded-lg p-1.5 ${

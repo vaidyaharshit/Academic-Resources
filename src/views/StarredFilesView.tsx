@@ -126,14 +126,14 @@ export function StarredFilesView({
                       >
                         <Eye className="h-4 w-4" />
                       </button>
-                      <a
-                        href={hubApi.getFileDownloadUrl(file.id)}
-                        download={file.name}
+                      <button
+                        type="button"
+                        onClick={() => hubApi.downloadFile(file.id, file.name)}
                         className="rounded-lg p-1.5 text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]"
                         title="Download"
                       >
                         <Download className="h-4 w-4" />
-                      </a>
+                      </button>
                       <button
                         onClick={() => onToggleStar('file', file.id)}
                         className="rounded-lg p-1.5 text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-950/40"

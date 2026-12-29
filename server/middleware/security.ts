@@ -63,31 +63,6 @@ export function requireSupabase(_req: Request, res: Response, next: NextFunction
   next();
 }
 
-export function requireContributionAuth(req: Request, res: Response, next: NextFunction): void {
-  const configuredKey = process.env.CONTRIBUTION_ACCESS_KEY?.trim();
-  if (configuredKey) {
-    const provided = req.headers['x-hub-token'];
-    if (provided !== configuredKey) {
-      res.status(401).json({
-        code: 'INVALID_CONTRIBUTION_KEY',
-        error: 'Valid contribution access key is required for this operation.',
-      });
-      return;
-    }
-  } else {
-    // Require explicit app header to prevent cross-site form/CSRF abuse on public contribution routes
-    const requestedWith = req.headers['x-requested-with'];
-    if (requestedWith !== 'AcademicResourceHub') {
-      res.status(403).json({
-        code: 'FORBIDDEN_ORIGIN',
-        error: 'Missing required application security header.',
-      });
-      return;
-    }
-  }
-  next();
-}
-
 export function sanitizeFileName(originalName: string): string {
   const base = path.basename(originalName).replace(/[\r\n]/g, '').trim();
   return base || 'untitled';

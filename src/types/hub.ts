@@ -85,6 +85,15 @@ export interface SearchResults {
   files: AcademicFile[];
 }
 
+export type UserRole = 'user' | 'admin';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+}
+
 export type NavView =
   | 'dashboard'
   | 'departments'

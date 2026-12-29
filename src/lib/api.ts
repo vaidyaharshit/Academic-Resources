@@ -1,5 +1,6 @@
 import type {
   AcademicFile,
+  AuthUser,
   DashboardStats,
   Department,
   Folder,
@@ -7,46 +8,47 @@ import type {
   SearchResults,
   TrashItem,
 } from '../types/hub';
+import { supabase } from './supabase';
 
 const API_BASE = '/api';
 
-// In-memory only: never persisted across page reloads, tabs, or browser restarts
-let sessionContributionKey: string | null = null;
-
-// Clear any obsolete persisted key from previous versions
+// Clear any obsolete contributor key from previous versions
 try {
   localStorage.removeItem('arh_contribution_key');
 } catch {
-  // ignore storage errors
+  // ignore
 }
 
-export function setSessionContributionKey(key: string | null): void {
-  sessionContributionKey = key ? key.trim() : null;
+async function getAccessToken(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data } = await supabase.auth.getSession();
+  return data.session?.access_token ?? null;
 }
 
-export function getBrowserToken(): string {
-  const key = 'arh_browser_token';
-  let token = localStorage.getItem(key);
-  if (!token) {
-    token = crypto.randomUUID();
-    localStorage.setItem(key, token);
-  }
-  return token;
-}
-
-function getWriteHeaders(extra: Record<string, string> = {}): Record<string, string> {
+async function getAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const token = await getAccessToken();
   const headers: Record<string, string> = {
     'X-Requested-With': 'AcademicResourceHub',
     ...extra,
   };
-  if (sessionContributionKey) {
-    headers['X-Hub-Token'] = sessionContributionKey;
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
   }
   return headers;
 }
 
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, options);
+  const authHeaders = await getAuthHeaders();
+  const mergedHeaders = {
+    ...authHeaders,
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: mergedHeaders,
+  });
+
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data.error || `Request failed (${res.status})`) as Error & {
@@ -68,25 +70,16 @@ export const hubApi = {
       dbConnected?: boolean;
       dbError?: string | null;
       bucket: string;
-      requiresContributionKey: boolean;
     }>('/health'),
 
-  verifyContributionKey: async (key: string): Promise<boolean> => {
-    const trimmed = key.trim();
-    const res = await fetch(`${API_BASE}/auth/verify-key`, {
-      method: 'POST',
-      headers: {
-        'X-Requested-With': 'AcademicResourceHub',
-        'X-Hub-Token': trimmed,
-      },
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(data.error || 'Invalid contributor access key.');
-    }
-    setSessionContributionKey(trimmed);
-    return true;
-  },
+  getMe: () => request<{ user: AuthUser }>('/auth/me'),
+
+  updateProfile: (fullName: string) =>
+    request<{ user: AuthUser }>('/auth/me', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fullName }),
+    }),
 
   getDashboard: () =>
     request<{ stats: DashboardStats; departments: Department[] }>('/dashboard'),
@@ -94,17 +87,14 @@ export const hubApi = {
   createDepartment: (payload: { name: string; icon: string; description?: string }) =>
     request<Department>('/departments', {
       method: 'POST',
-      headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
 
   deleteDepartment: (departmentId: string) =>
     request<{ message: string; deletedFolders: number; deletedFiles: number }>(
       `/departments/${departmentId}`,
-      {
-        method: 'DELETE',
-        headers: getWriteHeaders(),
-      }
+      { method: 'DELETE' }
     ),
 
   getDepartmentContents: (departmentId: string, folderId?: string | null, page = 1, limit = 50) => {
@@ -127,7 +117,7 @@ export const hubApi = {
   }) =>
     request<Folder>('/folders', {
       method: 'POST',
-      headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
 
@@ -137,17 +127,14 @@ export const hubApi = {
   ) =>
     request<Folder>(`/folders/${folderId}`, {
       method: 'PATCH',
-      headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
 
   deleteFolder: (folderId: string) =>
     request<{ message: string; trashedSubfolders: number; trashedFiles: number }>(
       `/folders/${folderId}`,
-      {
-        method: 'DELETE',
-        headers: getWriteHeaders(),
-      }
+      { method: 'DELETE' }
     ),
 
   uploadFilesWithProgress: async (
@@ -155,7 +142,7 @@ export const hubApi = {
     files: File[],
     onProgress: (percent: number) => void
   ): Promise<{ uploaded: AcademicFile[]; errors: { fileName: string; reason: string }[] }> => {
-    const SERVERLESS_LIMIT = 4 * 1024 * 1024; // 4 MB safe threshold for Vercel Serverless
+    const SERVERLESS_LIMIT = 4 * 1024 * 1024;
     const smallFiles = files.filter((f) => f.size <= SERVERLESS_LIMIT);
     const largeFiles = files.filter((f) => f.size > SERVERLESS_LIMIT);
 
@@ -163,6 +150,7 @@ export const hubApi = {
     const errors: { fileName: string; reason: string }[] = [];
 
     if (smallFiles.length > 0) {
+      const headers = await getAuthHeaders();
       const smallResult = await new Promise<{
         uploaded: AcademicFile[];
         errors: { fileName: string; reason: string }[];
@@ -175,8 +163,6 @@ export const hubApi = {
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', `${API_BASE}/files/upload`);
-
-        const headers = getWriteHeaders();
         Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
 
         xhr.upload.onprogress = (event) => {
@@ -215,7 +201,7 @@ export const hubApi = {
           cleanName: string;
         }>('/files/upload-url', {
           method: 'POST',
-          headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             folderId,
             fileName: file.name,
@@ -245,7 +231,7 @@ export const hubApi = {
 
         const done = await request<{ file: AcademicFile }>('/files/upload-complete', {
           method: 'POST',
-          headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             folderId,
             storagePath: prep.storagePath,
@@ -270,20 +256,28 @@ export const hubApi = {
   getFilePreview: (fileId: string) =>
     request<{ url: string; file: AcademicFile }>(`/files/${fileId}/preview`),
 
-  getFileDownloadUrl: (fileId: string) => `${API_BASE}/files/${fileId}/download`,
+  downloadFile: async (fileId: string, fileName: string) => {
+    const token = await getAccessToken();
+    const url = token
+      ? `${API_BASE}/files/${fileId}/download?token=${encodeURIComponent(token)}`
+      : `${API_BASE}/files/${fileId}/download`;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  },
 
   updateFile: (fileId: string, payload: { name?: string; folderId?: string }) =>
     request<AcademicFile>(`/files/${fileId}`, {
       method: 'PATCH',
-      headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     }),
 
   deleteFile: (fileId: string) =>
-    request<{ message: string }>(`/files/${fileId}`, {
-      method: 'DELETE',
-      headers: getWriteHeaders(),
-    }),
+    request<{ message: string }>(`/files/${fileId}`, { method: 'DELETE' }),
 
   getRecentFiles: (limit = 30) =>
     request<{ files: AcademicFile[] }>(`/files/recent?limit=${limit}`),
@@ -292,38 +286,22 @@ export const hubApi = {
     request<SearchResults>(`/search?q=${encodeURIComponent(query)}`),
 
   getStarred: () =>
-    request<{ files: AcademicFile[]; folders: Folder[]; starredIds: string[] }>(
-      `/starred?browserToken=${encodeURIComponent(getBrowserToken())}`
-    ),
+    request<{ files: AcademicFile[]; folders: Folder[]; starredIds: string[] }>('/starred'),
 
   toggleStar: (itemType: 'file' | 'folder', itemId: string) =>
     request<{ starred: boolean }>('/starred/toggle', {
       method: 'POST',
-      headers: getWriteHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({
-        browserToken: getBrowserToken(),
-        itemType,
-        itemId,
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ itemType, itemId }),
     }),
 
   getTrash: () => request<{ items: TrashItem[] }>('/trash'),
 
   restoreTrashItem: (trashId: string) =>
-    request<{ message: string }>(`/trash/${trashId}/restore`, {
-      method: 'POST',
-      headers: getWriteHeaders(),
-    }),
+    request<{ message: string }>(`/trash/${trashId}/restore`, { method: 'POST' }),
 
   permanentlyDeleteTrashItem: (trashId: string) =>
-    request<{ message: string }>(`/trash/${trashId}`, {
-      method: 'DELETE',
-      headers: getWriteHeaders(),
-    }),
+    request<{ message: string }>(`/trash/${trashId}`, { method: 'DELETE' }),
 
-  emptyTrash: () =>
-    request<{ message: string }>('/trash', {
-      method: 'DELETE',
-      headers: getWriteHeaders(),
-    }),
+  emptyTrash: () => request<{ message: string }>('/trash', { method: 'DELETE' }),
 };

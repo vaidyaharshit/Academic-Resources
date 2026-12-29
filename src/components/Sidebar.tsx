@@ -12,27 +12,35 @@ import type { NavView } from '../types/hub';
 
 interface SidebarProps {
   activeView: NavView;
+  isAdmin: boolean;
   onNavigate: (view: NavView) => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   trashCount?: number;
 }
 
-const NAV_ITEMS: { id: NavView; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+const NAV_ITEMS: {
+  id: NavView;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+}[] = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'departments', label: 'All Departments', icon: Building },
   { id: 'recent', label: 'Recent Files', icon: Clock },
   { id: 'starred', label: 'Starred Files', icon: Star },
-  { id: 'trash', label: 'Trash', icon: Trash2 },
+  { id: 'trash', label: 'Trash', icon: Trash2, adminOnly: true },
 ];
 
 export function Sidebar({
   activeView,
+  isAdmin,
   onNavigate,
   mobileOpen,
   onCloseMobile,
   trashCount = 0,
 }: SidebarProps) {
+  const visibleItems = NAV_ITEMS.filter((item) => !item.adminOnly || isAdmin);
   const navContent = (
     <div className="flex h-full flex-col justify-between py-4 px-3">
       <div>
@@ -59,7 +67,7 @@ export function Sidebar({
         </p>
 
         <nav className="space-y-0.5" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
             const isActive =
               activeView === item.id ||
@@ -98,10 +106,12 @@ export function Sidebar({
 
       <div className="border-t border-[var(--border-color)] pt-3 px-2.5">
         <p className="text-[11px] font-medium text-[var(--text-secondary)]">
-          Open Academic Access
+          {isAdmin ? 'Administrator Access' : 'Student Portal'}
         </p>
         <p className="mt-0.5 text-[11px] text-[var(--text-muted)] leading-snug">
-          Public notes, papers &amp; study files. No sign-in required.
+          {isAdmin
+            ? 'Full department, folder & file management.'
+            : 'Browse, preview, bookmark & download resources.'}
         </p>
       </div>
     </div>
