@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { AlertCircle, KeyRound } from 'lucide-react';
+import { AlertCircle, CheckCircle2, KeyRound } from 'lucide-react';
 import { hubApi, setSessionContributionKey } from './lib/api';
 import type {
   AcademicFile,
@@ -46,7 +46,6 @@ function HubAppContent() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [supabaseReady, setSupabaseReady] = useState<boolean | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [requiresKey, setRequiresKey] = useState(true);
   const [isContributorUnlocked, setIsContributorUnlocked] = useState(false);
   const [verifyingKey, setVerifyingKey] = useState(false);
   const [keyInput, setKeyInput] = useState('');
@@ -189,7 +188,6 @@ function HubAppContent() {
       .then((h) => {
         setApiError(h.dbError ? `Database error: ${h.dbError}` : null);
         setSupabaseReady(h.supabaseConfigured);
-        setRequiresKey(h.requiresContributionKey);
         if (h.supabaseConfigured) {
           loadDashboard();
           loadRecent();
@@ -512,18 +510,48 @@ function HubAppContent() {
             </div>
           )}
 
-          {requiresKey && !isContributorUnlocked && (
-            <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-slate-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-slate-200">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-start gap-2.5">
+          {/* Persistent Contributor Access Key Banner */}
+          <div
+            className={`mb-6 rounded-xl border p-4 text-sm transition-colors ${
+              isContributorUnlocked
+                ? 'border-emerald-200 bg-emerald-50/70 text-slate-800 dark:border-emerald-900/50 dark:bg-emerald-950/30 dark:text-slate-200'
+                : 'border-blue-200 bg-blue-50/70 text-slate-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-slate-200'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                {isContributorUnlocked ? (
+                  <CheckCircle2 className="h-5 w-5 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
+                ) : (
                   <KeyRound className="h-5 w-5 shrink-0 mt-0.5 text-[var(--accent-primary)]" />
-                  <div>
-                    <p className="font-semibold">Contributor Access Key Enabled</p>
-                    <p className="text-xs text-[var(--text-secondary)]">
-                      Browsing and downloading are public. Enter the contributor key to upload, create folders, or manage items.
-                    </p>
-                  </div>
+                )}
+                <div>
+                  <p className="font-semibold">
+                    {isContributorUnlocked
+                      ? 'Contributor Access Unlocked'
+                      : 'Contributor Access Key Enabled'}
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    {isContributorUnlocked
+                      ? 'Protected operations (uploading files, creating folders, and managing items) are unlocked for this session.'
+                      : 'Browsing and downloading are public. Enter the contributor key to upload, create folders, or manage items.'}
+                  </p>
                 </div>
+              </div>
+
+              {isContributorUnlocked ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSessionContributionKey(null);
+                    setIsContributorUnlocked(false);
+                    showToast('Contributor access locked.', 'info');
+                  }}
+                  className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] transition-colors shrink-0"
+                >
+                  Lock Access
+                </button>
+              ) : (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -563,9 +591,9 @@ function HubAppContent() {
                     {verifyingKey ? 'Verifying...' : 'Unlock'}
                   </button>
                 </form>
-              </div>
+              )}
             </div>
-          )}
+          </div>
 
           {activeView === 'dashboard' && <DashboardView />}
 
