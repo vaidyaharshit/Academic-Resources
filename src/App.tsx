@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { AlertCircle, KeyRound } from 'lucide-react';
-import { hubApi } from './lib/api';
+import { hubApi, setSessionContributionKey } from './lib/api';
 import type {
   AcademicFile,
   Department,
@@ -46,10 +46,9 @@ function HubAppContent() {
   const [activeView, setActiveView] = useState<NavView>('dashboard');
   const [supabaseReady, setSupabaseReady] = useState<boolean | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
-  const [requiresKey, setRequiresKey] = useState(false);
-  const [hasStoredKey, setHasStoredKey] = useState(() =>
-    Boolean(localStorage.getItem('arh_contribution_key'))
-  );
+  const [requiresKey, setRequiresKey] = useState(true);
+  const [isContributorUnlocked, setIsContributorUnlocked] = useState(false);
+  const [verifyingKey, setVerifyingKey] = useState(false);
   const [keyInput, setKeyInput] = useState('');
 
   // Departments State
@@ -175,8 +174,16 @@ function HubAppContent() {
     }
   }, [showToast]);
 
-  // Initial Load
+  // Initial Load (always starts locked; never restores unlock state from localStorage)
   useEffect(() => {
+    setSessionContributionKey(null);
+    setIsContributorUnlocked(false);
+    try {
+      localStorage.removeItem('arh_contribution_key');
+    } catch {
+      // ignore
+    }
+
     hubApi
       .getHealth()
       .then((h) => {
@@ -505,7 +512,7 @@ function HubAppContent() {
             </div>
           )}
 
-          {supabaseReady && requiresKey && !hasStoredKey && (
+          {requiresKey && !isContributorUnlocked && (
             <div className="mb-6 rounded-xl border border-blue-200 bg-blue-50/70 p-4 text-sm text-slate-800 dark:border-blue-900/50 dark:bg-blue-950/30 dark:text-slate-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5">
@@ -518,13 +525,25 @@ function HubAppContent() {
                   </div>
                 </div>
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    if (!keyInput.trim()) return;
-                    localStorage.setItem('arh_contribution_key', keyInput.trim());
-                    setHasStoredKey(true);
-                    setKeyInput('');
-                    showToast('Contributor key saved for this browser.', 'success');
+                    if (!keyInput.trim() || verifyingKey) return;
+                    setVerifyingKey(true);
+                    try {
+                      await hubApi.verifyContributionKey(keyInput);
+                      setIsContributorUnlocked(true);
+                      setKeyInput('');
+                      showToast('Contributor access unlocked for this session.', 'success');
+                    } catch (err) {
+                      setSessionContributionKey(null);
+                      setIsContributorUnlocked(false);
+                      showToast(
+                        err instanceof Error ? err.message : 'Invalid contributor access key.',
+                        'error'
+                      );
+                    } finally {
+                      setVerifyingKey(false);
+                    }
                   }}
                   className="flex items-center gap-2 shrink-0"
                 >
@@ -533,13 +552,15 @@ function HubAppContent() {
                     value={keyInput}
                     onChange={(e) => setKeyInput(e.target.value)}
                     placeholder="Enter access key"
-                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none"
+                    disabled={verifyingKey}
+                    className="rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:border-[var(--accent-primary)] focus:outline-none disabled:opacity-60"
                   />
                   <button
                     type="submit"
-                    className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors"
+                    disabled={verifyingKey || !keyInput.trim()}
+                    className="rounded-lg bg-[var(--accent-primary)] px-3 py-1.5 text-xs font-medium text-white hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
                   >
-                    Unlock
+                    {verifyingKey ? 'Verifying...' : 'Unlock'}
                   </button>
                 </form>
               </div>

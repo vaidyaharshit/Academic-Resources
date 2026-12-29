@@ -75,6 +75,16 @@ router.get('/health', async (_req: Request, res: Response) => {
   });
 });
 
+// Verify contributor access key without exposing the secret
+router.post(
+  '/auth/verify-key',
+  writeLimiter,
+  requireContributionAuth,
+  (_req: Request, res: Response) => {
+    res.json({ valid: true });
+  }
+);
+
 // Helper: build folder breadcrumb path
 async function getFolderBreadcrumbs(folderId: string): Promise<FolderRow[]> {
   if (!supabaseAdmin) return [];

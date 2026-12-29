@@ -10,6 +10,20 @@ import type {
 
 const API_BASE = '/api';
 
+// In-memory only: never persisted across page reloads, tabs, or browser restarts
+let sessionContributionKey: string | null = null;
+
+// Clear any obsolete persisted key from previous versions
+try {
+  localStorage.removeItem('arh_contribution_key');
+} catch {
+  // ignore storage errors
+}
+
+export function setSessionContributionKey(key: string | null): void {
+  sessionContributionKey = key ? key.trim() : null;
+}
+
 export function getBrowserToken(): string {
   const key = 'arh_browser_token';
   let token = localStorage.getItem(key);
@@ -25,9 +39,8 @@ function getWriteHeaders(extra: Record<string, string> = {}): Record<string, str
     'X-Requested-With': 'AcademicResourceHub',
     ...extra,
   };
-  const savedKey = localStorage.getItem('arh_contribution_key');
-  if (savedKey) {
-    headers['X-Hub-Token'] = savedKey;
+  if (sessionContributionKey) {
+    headers['X-Hub-Token'] = sessionContributionKey;
   }
   return headers;
 }
@@ -57,6 +70,23 @@ export const hubApi = {
       bucket: string;
       requiresContributionKey: boolean;
     }>('/health'),
+
+  verifyContributionKey: async (key: string): Promise<boolean> => {
+    const trimmed = key.trim();
+    const res = await fetch(`${API_BASE}/auth/verify-key`, {
+      method: 'POST',
+      headers: {
+        'X-Requested-With': 'AcademicResourceHub',
+        'X-Hub-Token': trimmed,
+      },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || 'Invalid contributor access key.');
+    }
+    setSessionContributionKey(trimmed);
+    return true;
+  },
 
   getDashboard: () =>
     request<{ stats: DashboardStats; departments: Department[] }>('/dashboard'),
